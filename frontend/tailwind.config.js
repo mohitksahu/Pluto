@@ -4,7 +4,7 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
-  darkMode: 'class',
+  darkMode: '[data-theme="dark"]',
   theme: {
     extend: {
       colors: {
@@ -14,7 +14,7 @@ export default {
           'purple-light': '#c4b5fd',
         },
         dark: {
-          bg: '#0a0a0f',
+          bg: '#1B1B1D',
           surface: '#14141f',
           'surface-glass': 'rgba(20, 20, 31, 0.7)',
           border: '#1f1f2e',
@@ -22,8 +22,8 @@ export default {
           'text-muted': '#9ca3af',
         },
         light: {
-          bg: '#fafafa',
-          surface: '#ffffff',
+          bg: '#ffffff',
+          surface: '#DADADA',
           border: '#e5e7eb',
           text: '#111827',
           'text-muted': '#6b7280',
