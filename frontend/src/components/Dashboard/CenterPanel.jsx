@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 
-export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen }) {
+export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading }) {
   const [inputValue, setInputValue] = useState('');
   const messagesEndRef = useRef(null);
 
@@ -20,10 +20,6 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
     }
   };
 
-  const handleExampleClick = () => {
-    onSendMessage('What are the key findings from the research papers?');
-  };
-
   return (
     <main className={`
       flex-1 flex flex-col 
@@ -33,44 +29,12 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
     `}>
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto mb-4">
-        {messages.length === 0 ? (
-          /* Empty State - Upload Area */
+        {messages.length === 0 && !isLoading ? (
+          /* Empty State - Minimal Placeholder */
           <div className="h-full flex items-center justify-center">
-            <div className="max-w-xl w-full px-6">
-              <div className="border-2 border-dashed border-dark-border rounded-2xl p-12 text-center">
-                {/* Icon */}
-                <div className="mb-6 flex justify-center">
-                  <div className="p-4 rounded-2xl bg-dark-surface border border-dark-border">
-                    <svg className="w-12 h-12 text-dark-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                  </div>
-                </div>
-
-                {/* Text */}
-                <h3 className="text-xl font-medium text-white mb-2">
-                  Upload files or search the web to begin
-                </h3>
-                <p className="text-dark-text-muted mb-6">
-                  Add sources to start asking evidence-based questions
-                </p>
-
-                {/* Primary Button */}
-                <button className="px-6 py-3 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark text-white font-medium transition-all duration-200 shadow-lg shadow-pluto-purple/20 hover:shadow-pluto-purple/40">
-                  Upload files
-                </button>
-
-                {/* Secondary Text */}
-                <p className="mt-6 text-sm text-dark-text-muted">
-                  <button 
-                    onClick={handleExampleClick}
-                    className="text-pluto-purple hover:text-pluto-purple-light transition-colors duration-200"
-                  >
-                    Try an example notebook
-                  </button>
-                </p>
-              </div>
-            </div>
+            <p className="text-dark-text-muted text-sm">
+              Ask a question to begin…
+            </p>
           </div>
         ) : (
           /* Chat Messages */
@@ -142,6 +106,31 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                 )}
               </div>
             ))}
+            
+            {/* Loading Indicator */}
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="max-w-3xl">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-full bg-dark-surface border border-dark-border flex items-center justify-center flex-shrink-0">
+                      <svg className="w-4 h-4 text-pluto-purple" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M10 3.5a1.5 1.5 0 013 0V4a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-.5a1.5 1.5 0 000 3h.5a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-.5a1.5 1.5 0 00-3 0v.5a1 1 0 01-1 1H6a1 1 0 01-1-1v-3a1 1 0 00-1-1h-.5a1.5 1.5 0 010-3H4a1 1 0 001-1V6a1 1 0 011-1h3a1 1 0 001-1v-.5z" />
+                      </svg>
+                    </div>
+                    <div className="flex-1">
+                      <div className="bg-dark-surface/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-dark-border">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow"></div>
+                          <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow" style={{ animationDelay: '0.2s' }}></div>
+                          <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow" style={{ animationDelay: '0.4s' }}></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            
             <div ref={messagesEndRef} />
           </div>
         )}

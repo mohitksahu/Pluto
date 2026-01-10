@@ -11,6 +11,7 @@ export default function Dashboard() {
   const [sources, setSources] = useState([]);
   const [sourcesLoading, setSourcesLoading] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [evidenceData, setEvidenceData] = useState(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
 
@@ -61,6 +62,7 @@ export default function Dashboard() {
             onSendMessage={handleSendMessage}
             leftPanelOpen={leftPanelOpen}
             rightPanelOpen={rightPanelOpen}
+            isLoading={messagesLoading}
           />
 
           {/* Right Panel - Evidence */}
