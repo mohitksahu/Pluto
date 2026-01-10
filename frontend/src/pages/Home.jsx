@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import PillNav from "../components/common/PillNav";
 import ThemeToggle from "../components/common/ThemeToggle";
 import GradientText from "../components/GradientText";
@@ -10,6 +10,7 @@ import "../styles/Home.css";
 export default function Home() {
   const sectionsRef = useRef([]);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -36,6 +37,16 @@ export default function Home() {
     }
   };
 
+  // Conditionally add back button for about page
+  const navItems = location.pathname === '/about' 
+    ? [
+        { label: '← back home', href: '/' },
+        { label: 'new workspace +', href: '/dashboard' }
+      ]
+    : [
+        { label: 'new workspace +', href: '/dashboard' }
+      ];
+
   return (
     <div className="pluto-page">
       <ThemeToggle />
@@ -43,9 +54,7 @@ export default function Home() {
       <PillNav
         logo=""
         logoAlt="PLUTO Logo"
-        items={[
-          { label: 'new workspace +', href: '/dashboard' }
-        ]}
+        items={navItems}
         activeHref="/"
         className="custom-nav"
         ease="power2.easeOut"
