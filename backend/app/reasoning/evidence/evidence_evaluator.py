@@ -1,0 +1,127 @@
+"""
+Evidence evaluator for assessing retrieved information quality
+"""
+import logging
+from typing import List, Dict, Any, Tuple
+from app.reasoning.llm.llama_client import LlamaClient
+
+logger = logging.getLogger(__name__)
+
+
+class EvidenceEvaluator:
+    """Evaluates quality and relevance of retrieved evidence"""
+
+    def __init__(self):
+        self.llm_client = LlamaClient()
+
+    def evaluate_relevance(self, query: str, evidence: List[str]) -> List[Dict[str, Any]]:
+        """Evaluate relevance of each evidence piece to the query"""
+        evaluations = []
+
+        for i, evidence_text in enumerate(evidence):
+            prompt = f"""Rate the relevance of this evidence to the query on a scale of 1-10 (10 being perfectly relevant):
+
+Query: {query}
+
+Evidence: {evidence_text[:500]}...  # Truncate for efficiency
+
+Relevance score (1-10):"""
+
+            try:
+                response = self.llm_client.generate_response(prompt, max_tokens=10)
+                score = self._extract_score(response)
+                evaluations.append({
+                    "index": i,
+                    "evidence": evidence_text,
+                    "relevance_score": score,
+                    "is_relevant": score >= 7
+                })
+            except Exception as e:
+                logger.error(f"Failed to evaluate evidence {i}: {e}")
+                evaluations.append({
+                    "index": i,
+                    "evidence": evidence_text,
+                    "relevance_score": 5,  # Neutral score on error
+                    "is_relevant": True,
+                    "error": str(e)
+                })
+
+        return evaluations
+
+    def check_sufficiency(self, query: str, evidence: List[str]) -> Dict[str, Any]:
+        """Check if evidence is sufficient to answer the query"""
+        combined_evidence = "\n".join(evidence)
+
+        prompt = f"""Determine if the provided evidence is sufficient to fully answer this query:
+
+Query: {query}
+
+Evidence: {combined_evidence[:1000]}...
+
+Is the evidence sufficient? (Yes/No/Partial)
+If partial or no, what additional information is needed?"""
+
+        try:
+            assessment = self.llm_client.generate_response(prompt, max_tokens=200)
+
+            sufficiency = "unknown"
+            if "yes" in assessment.lower():
+                sufficiency = "sufficient"
+            elif "partial" in assessment.lower():
+                sufficiency = "partial"
+            elif "no" in assessment.lower():
+                sufficiency = "insufficient"
+
+            return {
+                "sufficiency": sufficiency,
+                "assessment": assessment,
+                "evidence_count": len(evidence)
+            }
+        except Exception as e:
+            logger.error(f"Failed to check sufficiency: {e}")
+            return {
+                "sufficiency": "unknown",
+                "assessment": "Evaluation failed",
+                "evidence_count": len(evidence),
+                "error": str(e)
+            }
+
+    def detect_conflicts(self, evidence: List[str]) -> List[Dict[str, Any]]:
+        """Detect conflicting information in evidence"""
+        conflicts = []
+
+        if len(evidence) < 2:
+            return conflicts
+
+        for i in range(len(evidence)):
+            for j in range(i + 1, len(evidence)):
+                prompt = f"""Compare these two pieces of evidence for conflicts:
+
+Evidence 1: {evidence[i][:300]}...
+Evidence 2: {evidence[j][:300]}...
+
+Do they conflict? (Yes/No)
+If yes, describe the conflict:"""
+
+                try:
+                    response = self.llm_client.generate_response(prompt, max_tokens=100)
+
+                    if "yes" in response.lower():
+                        conflicts.append({
+                            "evidence_indices": [i, j],
+                            "conflict_description": response,
+                            "severity": "high" if "significant" in response.lower() else "medium"
+                        })
+                except Exception as e:
+                    logger.error(f"Failed to check conflict between {i} and {j}: {e}")
+
+        return conflicts
+
+    def _extract_score(self, response: str) -> int:
+        """Extract numerical score from LLM response"""
+        import re
+        scores = re.findall(r'\b(\d{1,2})\b', response)
+        if scores:
+            score = int(scores[0])
+            return max(1, min(10, score))  # Clamp to 1-10
+        return 5  # Default neutral score

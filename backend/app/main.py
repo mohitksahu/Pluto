@@ -12,8 +12,8 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import api_router
 from app.config import settings
 
-# Configure logging will be done in lifespan after directories are created
-# logger = logging.getLogger(__name__)  # Moved to after logging config
+# Module-level logger (will be fully configured in lifespan)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -32,9 +32,6 @@ async def lifespan(app: FastAPI):
             logging.StreamHandler()
         ]
     )
-
-    # Create logger after logging is configured
-    logger = logging.getLogger(__name__)
 
     logger.info("Starting Multimodal RAG System...")
     # Startup tasks

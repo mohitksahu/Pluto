@@ -3,8 +3,7 @@ API Router for version 1 endpoints
 """
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import ingest
-# from app.api.v1.endpoints import query  # TODO: Implement query endpoints in Phase 3
+from app.api.v1.endpoints import ingest, query
 
 # Create the main API router
 api_router = APIRouter()
@@ -16,8 +15,8 @@ api_router.include_router(
     tags=["ingestion"]
 )
 
-# api_router.include_router(
-#     query.router,
-#     prefix="/query",
-#     tags=["query"]
-# )
+api_router.include_router(
+    query.router,
+    prefix="/query",
+    tags=["query"]
+)
