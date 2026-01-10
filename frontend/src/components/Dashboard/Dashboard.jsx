@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import '../../styles/Dashboard.css';
 import Header from './Header';
 import LeftPanel from './LeftPanel';
@@ -16,6 +16,47 @@ export default function Dashboard() {
   const [evidenceData, setEvidenceData] = useState(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [user, setUser] = useState(null); // Backend will provide user data
+  const [leftWidth, setLeftWidth] = useState(260);
+  const [rightWidth, setRightWidth] = useState(300);
+  const containerRef = useRef(null);
+
+  const handleLeftResizeStart = (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = leftWidth;
+
+    const handleMouseMove = (e) => {
+      const newWidth = Math.max(200, Math.min(400, startWidth + (e.clientX - startX)));
+      setLeftWidth(newWidth);
+    };
+
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  };
+
+  const handleRightResizeStart = (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = rightWidth;
+
+    const handleMouseMove = (e) => {
+      const newWidth = Math.max(200, Math.min(400, startWidth - (e.clientX - startX)));
+      setRightWidth(newWidth);
+    };
+
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  };
 
   const handleSendMessage = (message) => {
     const newMessage = {
@@ -47,7 +88,7 @@ export default function Dashboard() {
         <Header user={user} />
 
         {/* Main Content Area with 12-column grid */}
-        <div className="flex-1 flex overflow-hidden px-8 pb-6">
+        <div ref={containerRef} className="flex-1 flex overflow-hidden px-8 pb-6">
           
           {/* Left Panel - Sources */}
           <LeftPanel 
@@ -56,6 +97,8 @@ export default function Dashboard() {
             sources={sources}
             onFileUpload={handleFileUpload}
             isLoading={sourcesLoading}
+            width={leftWidth}
+            onResizeStart={handleLeftResizeStart}
           />
 
           {/* Center Panel - Main Workspace */}
@@ -75,6 +118,8 @@ export default function Dashboard() {
             onToggle={() => setRightPanelOpen(!rightPanelOpen)}
             evidenceData={evidenceData}
             isLoading={evidenceLoading}
+            width={rightWidth}
+            onResizeStart={handleRightResizeStart}
           />
 
         </div>
