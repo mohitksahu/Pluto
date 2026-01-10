@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
+import ThemeToggle from "../components/common/ThemeToggle";
+import "../styles/Home.css";
 import "../styles/components/about.css";
 
 const About = () => {
   return (
     <div className="about-page">
+      <ThemeToggle />
       {/* Hero */}
       <section className="about-hero">
         <Link to="/" className="back-button">

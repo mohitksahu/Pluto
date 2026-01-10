@@ -44,9 +44,7 @@ export default function Home() {
         logo=""
         logoAlt="PLUTO Logo"
         items={[
-          { label: 'Login', href: '/login' },
-          { label: 'Signup', href: '/signup' },
-          { label: 'About', href: '/about' }
+          { label: 'new workspace +', href: '/dashboard' }
         ]}
         activeHref="/"
         className="custom-nav"
@@ -67,7 +65,7 @@ export default function Home() {
 
         <div className="pluto-cta">
           <button className="primary-btn" onClick={() => navigate('/dashboard')}>Try PLUTO</button>
-          <button className="secondary-btn">Learn more</button>
+          <button className="secondary-btn" onClick={() => navigate('/about')}>Learn more</button>
         </div>
       </section>
 
