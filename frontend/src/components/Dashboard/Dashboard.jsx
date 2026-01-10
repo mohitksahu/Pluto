@@ -39,7 +39,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-dark-bg dark:bg-dark-bg transition-colors duration-300">
+    <div className="min-h-screen bg-[var(--bg-color,#000000)] dark:bg-[var(--bg-color,#000000)] transition-colors duration-300">
       {/* Fixed Desktop Canvas */}
       <div className="max-w-desktop mx-auto h-screen flex flex-col">
         

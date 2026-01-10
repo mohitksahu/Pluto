@@ -1,7 +1,7 @@
 function QueryInput({ value, onChange }) {
   return (
     <div>
-      <label htmlFor="query" className="block text-sm font-medium text-gray-700 mb-2">
+      <label htmlFor="query" className="block text-sm font-medium text-[var(--text-color,#ffffff)] mb-2">
         Enter your query
       </label>
       <textarea

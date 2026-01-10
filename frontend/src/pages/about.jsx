@@ -1,11 +1,9 @@
-import ThemeToggle from "../components/common/ThemeToggle";
 import "../styles/Home.css";
 import "../styles/components/about.css";
 
 const About = () => {
   return (
     <div className="about-page">
-      <ThemeToggle />
       {/* Hero */}
       <section className="about-hero">
         <h1 className="about-title">
