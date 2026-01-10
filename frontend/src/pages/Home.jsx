@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import PillNav from "../components/common/PillNav";
 import ThemeToggle from "../components/common/ThemeToggle";
 import GradientText from "../components/GradientText";
@@ -8,6 +9,7 @@ import "../styles/Home.css";
 
 export default function Home() {
   const sectionsRef = useRef([]);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -64,7 +66,7 @@ export default function Home() {
         </p>
 
         <div className="pluto-cta">
-          <button className="primary-btn">Try PLUTO</button>
+          <button className="primary-btn" onClick={() => navigate('/dashboard')}>Try PLUTO</button>
           <button className="secondary-btn">Learn more</button>
         </div>
       </section>
