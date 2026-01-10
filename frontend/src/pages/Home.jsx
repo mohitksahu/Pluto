@@ -342,11 +342,6 @@ export default function Home() {
           <span>Document Intelligence</span>
         </div>
       </section>
-
-      {/* FOOTER */}
-      <footer className="pluto-footer">
-        © 2026 PLUTO · Truth needs evidence · All rights reserved
-      </footer>
     </div>
   );
 }

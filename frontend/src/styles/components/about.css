@@ -1,3 +1,15 @@
+/* Theme Variables */
+[data-theme="light"] {
+  --bg-color: #ffffff;
+  --text-color: #000000;
+  --card-bg: #DADADA;
+}
+
+[data-theme="dark"] {
+  --bg-color: #1B1B1D;
+  --text-color: #ffffff;
+}
+
 .about-page {
   background: var(--bg-color, #ffffff);
   color: var(--text-color, #111);
