@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import PillNav from "../components/common/PillNav";
 import ThemeToggle from "../components/common/ThemeToggle";
 import GradientText from "../components/GradientText";
+import SpotlightCard from "../components/SpotlightCard";
+import ElectricBorder from "../components/ElectricBorder";
 import "../styles/Home.css";
 
 export default function Home() {
@@ -70,43 +72,78 @@ export default function Home() {
       {/* PREVIEW SECTION */}
       <section className="pluto-preview fade-in" ref={addToRefs}>
         <div className="preview-window">
-          <div className="preview-header">PLUTO · Workspace</div>
+          <div className="preview-header" >PLUTO · Evidence-Grounded Workspace</div>
 
-          <div className="preview-body">
-            <div className="preview-chat">
-              <div className="chat-line user">
-                <strong>User:</strong> Summarize the key findings
+          <ElectricBorder
+            color="var(--electric-border-color, #6366f1)"
+            speed={0.8}
+            chaos={0.08}
+            borderRadius={16}
+          >
+            <div className="preview-body">
+              <div className="preview-chat">
+                <div className="chat-line user">
+                  <strong>User:</strong> Identify and summarize key findings from the research data
+                </div>
+                <div className="chat-line ai">
+                  <strong style={{fontWeight: '600'}}>PLUTO:</strong> Analysis corroborates three key outcomes, each supported by verifiable source citations and cross-referenced evidence chains.
+                </div>
               </div>
-              <div className="chat-line ai">
-                <strong>PLUTO:</strong> The document highlights three
-                outcomes supported by cited evidence.
+
+              <div className="preview-docs">
+                <div className="doc-card">Evidence: Research_Paper.pdf</div>
+                <div className="doc-card">Evidence: Market_Report.docx</div>
               </div>
             </div>
-
-            <div className="preview-docs">
-              <div className="doc-card">Research_Paper.pdf</div>
-              <div className="doc-card">Market_Report.docx</div>
-            </div>
-          </div>
+          </ElectricBorder>
         </div>
       </section>
 
       {/* FEATURES */}
       <section className="pluto-features fade-in" ref={addToRefs}>
-        <div className="feature-card">
-          <h3>Evidence-First AI</h3>
-          <p>Every answer is traceable back to its source.</p>
-        </div>
+        <SpotlightCard>
+          <div className="feature-card">
+            <h3>Evidence-First Answers</h3>
+            <p>
+              Each answer is backed by verifiable sources, allowing users to inspect
+              and trust every conclusion with complete transparency.
+            </p>
+          </div>
+        </SpotlightCard>
 
-        <div className="feature-card">
-          <h3>Multi-Document Reasoning</h3>
-          <p>Understand complex document sets instantly.</p>
-        </div>
+        <SpotlightCard>
+          <div className="feature-card">
+            <h3>Multi-Source Understanding</h3>
+            <p>
+              Analyze and reason over multiple documents simultaneously, maintaining
+              context and accuracy across complex document sets.
+            </p>
+          </div>
+        </SpotlightCard>
 
-        <div className="feature-card">
-          <h3>Private by Design</h3>
-          <p>Your data remains secure and isolated.</p>
-        </div>
+        <SpotlightCard>
+          <div className="feature-card">
+            <h3>Secure by Design</h3>
+            <p>
+              Your documents remain private, isolated, and never shared across users
+              or sessions. Enterprise-grade security built-in.
+            </p>
+          </div>
+        </SpotlightCard>
+
+        <SpotlightCard>
+          <div className="feature-card">
+            <h3>Advanced Analytics</h3>
+            <p>
+              Gain deep insights with automated document analysis, trend detection,
+              and intelligent summarization powered by cutting-edge AI.
+            </p>
+          </div>
+        </SpotlightCard>
+
+      
+
+        
       </section>
 
       {/* RAG ARCHITECTURE OVERVIEW */}
