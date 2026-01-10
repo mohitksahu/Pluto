@@ -5,11 +5,14 @@
   --bg-color: #ffffff;
   --text-color: #000000;
   --card-bg: #DADADA;
+  --card-border: #000000;
 }
 
 [data-theme="dark"] {
   --bg-color: #1B1B1D;
   --text-color: #ffffff;
+  --card-bg: #2A2A30;
+  --card-border: #3A3A3C;
 }
 
 /* Base Dark Theme */

@@ -209,6 +209,7 @@ export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, 
           </div>
         </div>
       )}
+
     </aside>
   );
 }

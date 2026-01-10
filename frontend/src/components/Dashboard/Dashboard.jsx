@@ -108,7 +108,6 @@ export default function Dashboard() {
         {/* Header */}
         <Header user={user} />
 
-        {/* Main Content Area with 12-column grid */}
         <div ref={containerRef} className="flex-1 flex overflow-hidden px-8 pb-6 relative">
           
           {/* Left Panel - Sources */}
