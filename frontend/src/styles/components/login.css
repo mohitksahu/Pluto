@@ -1,7 +1,40 @@
 /* Login Page Styles */
+
+:root {
+  --bg-color: #ffffff;
+  --text-color: #000000;
+  --card-bg: #ffffff;
+  --card-border: #e5e7eb;
+  --secondary-text: #6b7280;
+  --input-border: #d1d5db;
+  --button-bg: linear-gradient(135deg, #6366f1, #4f46e5);
+  --button-text: white;
+  --signup-border: #6366f1;
+  --signup-color: #6366f1;
+  --divider-color: #9ca3af;
+  --oauth-bg: #ffffff;
+  --footer-color: #6b7280;
+}
+
+[data-theme="dark"] {
+  --bg-color: #000000;
+  --text-color: #ffffff;
+  --card-bg: #111111;
+  --card-border: #444444;
+  --secondary-text: #d1d5db;
+  --input-border: #444444;
+  --button-bg: linear-gradient(135deg, #6366f1, #4f46e5);
+  --button-text: white;
+  --signup-border: #6366f1;
+  --signup-color: #6366f1;
+  --divider-color: #d1d5db;
+  --oauth-bg: #111111;
+  --footer-color: #d1d5db;
+}
+
 .login-page {
   min-height: 100vh;
-  background: #ffffff;
+  background: var(--bg-color);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10,8 +43,8 @@
 }
 
 .login-card {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   border-radius: 16px;
   padding: 40px;
   width: 100%;
@@ -49,7 +82,7 @@
 
 .login-form label {
   font-size: 0.9rem;
-  color: #374151;
+  color: var(--secondary-text);
   margin-bottom: 6px;
   margin-top: 16px;
 }
@@ -57,9 +90,11 @@
 .login-form input {
   padding: 12px 14px;
   border-radius: 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--input-border);
   font-size: 0.95rem;
   outline: none;
+  background: var(--card-bg);
+  color: var(--text-color);
 }
 
 .login-form input:focus {
@@ -104,7 +139,7 @@
   display: flex;
   align-items: center;
   text-align: center;
-  color: #9ca3af;
+  color: var(--divider-color);
   font-size: 0.85rem;
 }
 
@@ -112,7 +147,7 @@
 .divider::after {
   content: "";
   flex: 1;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--card-border);
 }
 
 .divider span {
@@ -131,11 +166,12 @@
   border-radius: 12px;
   font-size: 0.95rem;
   cursor: pointer;
-  border: 1px solid #d1d5db;
-  background: #ffffff;
+  border: 1px solid var(--card-border);
+  background: var(--oauth-bg);
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--text-color);
 }
 
 .google {
@@ -167,7 +203,7 @@
   margin-top: 28px;
   text-align: center;
   font-size: 0.9rem;
-  color: #6b7280;
+  color: var(--footer-color);
 }
 
 .login-footer span {
