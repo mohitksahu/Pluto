@@ -38,6 +38,10 @@ export default function Dashboard() {
     setSources([...newSources, ...sources]);
   };
 
+  const removeSource = (id) => {
+    setSources(sources.filter(source => source.id !== id));
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg-color,#000000)] dark:bg-[var(--bg-color,#000000)] transition-colors duration-300">
       {/* Fixed Desktop Canvas */}
@@ -55,6 +59,7 @@ export default function Dashboard() {
             onToggle={() => setLeftPanelOpen(!leftPanelOpen)}
             sources={sources}
             onFileUpload={handleFileUpload}
+            onRemoveSource={removeSource}
             isLoading={sourcesLoading}
           />
 

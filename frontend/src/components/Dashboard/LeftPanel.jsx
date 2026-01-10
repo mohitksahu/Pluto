@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, isLoading }) {
+export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, onRemoveSource, isLoading }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -152,7 +152,7 @@ export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, isL
           sources.map((source) => (
             <div
               key={source.id}
-              className="group p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 hover:bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] hover:border-[var(--secondary-text,#9ca3af)]/20 cursor-pointer transition-all duration-200 hover:shadow-lg"
+              className="group relative p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 hover:bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] hover:border-[var(--secondary-text,#9ca3af)]/20 cursor-pointer transition-all duration-200 hover:shadow-lg"
             >
               <div className="flex items-start gap-3">
                 {getFileIcon(source.type)}
@@ -166,6 +166,18 @@ export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, isL
                     </p>
                   )}
                 </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveSource(source.id);
+                  }}
+                  className="opacity-0 group-hover:opacity-100 p-1 rounded-md hover:bg-red-500/20 transition-all duration-200"
+                  aria-label={`Remove ${source.name}`}
+                >
+                  <svg className="w-4 h-4 text-red-400 hover:text-red-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
             </div>
           ))
