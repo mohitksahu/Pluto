@@ -214,6 +214,18 @@ export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, 
       <div
         className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-[var(--card-border,#1f1f2e)]/50 active:bg-[var(--card-border,#1f1f2e)] transition-colors z-10"
         onMouseDown={onResizeStart}
+        role="separator"
+        aria-label="Resize panel"
+        aria-orientation="vertical"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            if (onResizeStart) {
+              onResizeStart(e);
+            }
+          }
+        }}
       />
     </aside>
   );
