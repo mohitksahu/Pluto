@@ -2,9 +2,8 @@
 Main FastAPI application for the Multimodal RAG System
 """
 import logging
-import sys
 from contextlib import asynccontextmanager
-from pathlib import Path
+from datetime import datetime
 
 from rich.console import Console
 from rich.logging import RichHandler
@@ -12,7 +11,7 @@ from rich.table import Table
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse, FileResponse
 
 from app.api.v1.router import api_router
 from app.config import settings
@@ -21,7 +20,7 @@ from app.config import settings
 console = Console()
 
 # Module-level logger (will be fully configured in lifespan)
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("app.main")
 
 
 @asynccontextmanager
@@ -32,12 +31,12 @@ async def lifespan(app: FastAPI):
     settings.ensure_directories()
 
     # Configure logging after directories are created
-    logger = logging.getLogger()
-    logger.setLevel(getattr(logging, settings.log_level))
+    root_logger = logging.getLogger()
+    root_logger.setLevel(getattr(logging, settings.log_level))
 
     # Remove any existing handlers
-    for handler in logger.handlers[:]:
-        logger.removeHandler(handler)
+    for handler in root_logger.handlers[:]:
+        root_logger.removeHandler(handler)
 
     # Rich handler for console with beautiful formatting
     rich_handler = RichHandler(
@@ -60,8 +59,8 @@ async def lifespan(app: FastAPI):
     file_handler.setFormatter(file_formatter)
 
     # Add handlers
-    logger.addHandler(rich_handler)
-    logger.addHandler(file_handler)
+    root_logger.addHandler(rich_handler)
+    root_logger.addHandler(file_handler)
 
     # Startup banner
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n", style="bold")
@@ -80,10 +79,11 @@ async def lifespan(app: FastAPI):
     console.print(table)
     console.print()
 
-    logger.info("Application version: {settings.app_version}")
-    logger.info(f"Debug mode: {settings.debug}")
-    logger.info(f"ChromaDB path: {settings.chromadb_dir}")
-    logger.info(f"Models path: {settings.models_dir}")
+    # Fixed f-string syntax
+    root_logger.info(f"Application version: {settings.app_version}")
+    root_logger.info(f"Debug mode: {settings.debug}")
+    root_logger.info(f"ChromaDB path: {settings.chromadb_dir}")
+    root_logger.info(f"Models path: {settings.models_dir}")
 
     console.print("[green]✓ Application startup complete![/green]\n")
 
@@ -91,7 +91,7 @@ async def lifespan(app: FastAPI):
 
     # Shutdown tasks
     console.print("\n[yellow]⏹️  Shutting down Multimodal RAG System...[/yellow]")
-    logger.info("Shutting down Multimodal RAG System...")
+    root_logger.info("Shutting down Multimodal RAG System...")
 
 
 # Create FastAPI application
@@ -119,7 +119,7 @@ async def health_check():
     return {
         "status": "healthy",
         "version": settings.app_version,
-        "timestamp": "2024-01-10T00:00:00Z"  # Would use datetime.utcnow() in real implementation
+        "timestamp": datetime.utcnow().isoformat() + "Z"
     }
 
 

@@ -113,14 +113,23 @@ class MetadataExtractor:
             # Add extraction metadata if available
             if 'extraction_result' in processing_result:
                 extraction = processing_result['extraction_result']
-                metadata.update({
-                    'extraction_modality': extraction.get('modality'),
-                    'extraction_source_type': extraction.get('source_type'),
-                    'total_chars': extraction.get('total_chars', 0)
-                })
+                # If extraction is a list (e.g., image), use the first entry for modality/source_type
+                if isinstance(extraction, list) and extraction:
+                    first = extraction[0]
+                    metadata.update({
+                        'extraction_modality': first.get('type'),
+                        'extraction_source_type': first.get('source_type', 'image'),
+                        'total_chars': len(first.get('ocr_text', '') or first.get('content', ''))
+                    })
+                elif isinstance(extraction, dict):
+                    metadata.update({
+                        'extraction_modality': extraction.get('modality'),
+                        'extraction_source_type': extraction.get('source_type'),
+                        'total_chars': extraction.get('total_chars', 0)
+                    })
 
                 # Add modality-specific metadata
-                if extraction.get('modality') == 'text':
+                if isinstance(extraction, dict) and extraction.get('modality') == 'text':
                     if extraction.get('source_type') == 'pdf':
                         metadata.update({
                             'pdf_pages': extraction.get('metadata', {}).get('pages', 0),

@@ -1,3 +1,5 @@
+import fitz  # PyMuPDF
+from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
 """
 PDF document processor for text extraction
 """
@@ -23,64 +25,32 @@ class PDFProcessor:
         """Check if the processor can handle the file"""
         return file_path.suffix.lower() in self.supported_extensions
 
-    def extract_text(self, file_path: Path) -> Dict[str, Any]:
+    def extract_text(self, file_path: Path):
         """
-        Extract text content from PDF file
-
-        Args:
-            file_path: Path to the PDF file
-
-        Returns:
-            Dictionary containing extracted text and metadata
+        Extract text page-by-page using PyMuPDF. Returns a list of dicts with text and page_number.
         """
         try:
             logger.info(f"Processing PDF: {file_path}")
-
-            with open(file_path, 'rb') as file:
-                pdf_reader = PdfReader(file)
-
-                # Extract metadata
-                metadata = {
-                    'title': pdf_reader.metadata.title or file_path.stem,
-                    'author': pdf_reader.metadata.author,
-                    'subject': pdf_reader.metadata.subject,
-                    'creator': pdf_reader.metadata.creator,
-                    'producer': pdf_reader.metadata.producer,
-                    'pages': len(pdf_reader.pages),
-                    'file_size': file_path.stat().st_size,
-                }
-
-                # Extract text from all pages
-                text_content = []
-                for page_num, page in enumerate(pdf_reader.pages):
-                    try:
-                        page_text = page.extract_text()
-                        if page_text.strip():  # Only add non-empty pages
-                            text_content.append({
-                                'page_number': page_num + 1,
-                                'content': page_text.strip(),
-                                'char_count': len(page_text)
-                            })
-                    except Exception as e:
-                        logger.warning(f"Failed to extract text from page {page_num + 1}: {e}")
-                        continue
-
-                # Combine all text
-                full_text = '\n\n'.join([page['content'] for page in text_content])
-
-                result = {
-                    'content': full_text,
-                    'metadata': metadata,
-                    'pages': text_content,
-                    'total_pages': len(text_content),
-                    'total_chars': len(full_text),
-                    'modality': 'text',
-                    'source_type': 'pdf'
-                }
-
-                logger.info(f"Successfully processed PDF: {len(text_content)} pages, {len(full_text)} characters")
-                return result
-
+            doc = fitz.open(str(file_path))
+            metadata = {
+                'file_name': file_path.name,
+                'file_size': file_path.stat().st_size,
+                'pages': doc.page_count,
+            }
+            embedder = MultimodalEmbedder()
+            page_chunks = []
+            for page_num in range(doc.page_count):
+                page = doc.load_page(page_num)
+                text = page.get_text().strip()
+                if text:
+                    page_chunks.append({
+                        'page_number': page_num + 1,
+                        'text': text,
+                        'metadata': metadata,
+                        'file_path': str(file_path)
+                    })
+            logger.info(f"PDF processed: {len(page_chunks)} non-empty pages.")
+            return page_chunks
         except Exception as e:
             logger.error(f"Failed to process PDF {file_path}: {e}")
             raise Exception(f"PDF processing failed: {str(e)}")

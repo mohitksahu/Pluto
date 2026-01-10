@@ -1,3 +1,5 @@
+from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
+import re
 """
 Audio processor using Whisper for transcription
 """
@@ -33,59 +35,61 @@ class AudioProcessor:
         """Check if the processor can handle the file"""
         return file_path.suffix.lower() in self.supported_extensions
 
-    def extract_text(self, file_path: Path) -> Dict[str, Any]:
+    def extract_text(self, file_path: Path):
         """
-        Transcribe audio file using Whisper
-
-        Args:
-            file_path: Path to the audio file
-
-        Returns:
-            Dictionary containing transcribed text and metadata
+        Transcribe audio file using Whisper, split into sentences or 20s segments, embed each with CLIP Text Encoder.
+        Returns: List[Dict] with segment text, timestamps, embedding, and metadata.
         """
         try:
             logger.info(f"Processing audio: {file_path}")
-
-            # Load model if needed
             self._load_model()
-
-            # Transcribe audio
             result = self.model.transcribe(str(file_path))
-
-            # Get audio metadata
             metadata = {
                 'duration': result.get('duration', 0),
                 'language': result.get('language', 'unknown'),
                 'file_size': file_path.stat().st_size,
             }
-
-            # Extract segments with timestamps
-            segments = []
-            for segment in result['segments']:
-                segments.append({
-                    'start': segment['start'],
-                    'end': segment['end'],
-                    'text': segment['text'].strip(),
-                    'confidence': segment.get('confidence', 0)
-                })
-
-            # Combine all text
-            full_text = result['text'].strip()
-
-            transcription_result = {
-                'content': full_text,
-                'metadata': metadata,
-                'segments': segments,
-                'total_chars': len(full_text),
-                'modality': 'text',
-                'source_type': 'audio',
-                'language': result.get('language', 'unknown'),
-                'duration': result.get('duration', 0)
-            }
-
-            logger.info(f"Successfully transcribed audio: {len(full_text)} characters, duration: {result.get('duration', 0):.2f}s")
-            return transcription_result
-
+            segments = result['segments']
+            embedder = MultimodalEmbedder()
+            processed_segments = []
+            for seg in segments:
+                seg_text = seg['text'].strip()
+                seg_start = seg['start']
+                seg_end = seg['end']
+                # If segment is longer than 20s, split further by sentence
+                if seg_end - seg_start > 20:
+                    # Split by sentence using regex
+                    sentences = re.split(r'(?<=[.!?]) +', seg_text)
+                    sent_start = seg_start
+                    sent_duration = (seg_end - seg_start) / max(len(sentences), 1)
+                    for i, sent in enumerate(sentences):
+                        sent = sent.strip()
+                        if not sent:
+                            continue
+                        sent_end = sent_start + sent_duration
+                        embedding = embedder.embed(sent)
+                        processed_segments.append({
+                            'text': sent,
+                            'start': float(sent_start),
+                            'end': float(sent_end),
+                            'embedding': embedding,
+                            'metadata': metadata,
+                            'file_path': str(file_path)
+                        })
+                        sent_start = sent_end
+                else:
+                    if seg_text:
+                        embedding = embedder.embed(seg_text)
+                        processed_segments.append({
+                            'text': seg_text,
+                            'start': float(seg_start),
+                            'end': float(seg_end),
+                            'embedding': embedding,
+                            'metadata': metadata,
+                            'file_path': str(file_path)
+                        })
+            logger.info(f"Audio processed: {len(processed_segments)} segments with embeddings.")
+            return processed_segments
         except Exception as e:
             logger.error(f"Failed to process audio {file_path}: {e}")
             raise Exception(f"Audio processing failed: {str(e)}")

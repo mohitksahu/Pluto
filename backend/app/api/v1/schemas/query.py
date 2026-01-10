@@ -59,6 +59,9 @@ class QueryResponse(BaseModel):
     processing_time: float = Field(..., description="Time taken to process query (seconds)")
     status: str = Field("success", description="Query status")
 
+    class Config:
+        protected_namespaces = ()
+
 
 class ConflictInfo(BaseModel):
     """Schema for conflict information"""

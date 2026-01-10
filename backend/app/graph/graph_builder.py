@@ -9,8 +9,8 @@ from langchain_core.messages import HumanMessage, AIMessage
 
 from app.graph.state import GraphState
 from app.graph.nodes.retrieval_node import RetrievalNode
-from app.graph.nodes.reasoning_node import ReasoningNode
-from app.graph.nodes.notification_node import NotificationNode
+from app.graph.nodes.generation_node import GenerationNode
+# from app.graph.nodes.notification_node import NotificationNode
 from app.graph.nodes.refusal_node import RefusalNode
 
 logger = logging.getLogger(__name__)
@@ -28,8 +28,8 @@ class GraphBuilder:
         """Initialize all graph nodes"""
         self.nodes = {
             "retrieval": RetrievalNode(),
-            "reasoning": ReasoningNode(),
-            "notification": NotificationNode(),
+            "reasoning": GenerationNode(),
+            # "notification": NotificationNode(),
             "refusal": RefusalNode()
         }
 
@@ -76,14 +76,14 @@ class GraphBuilder:
             "reasoning",
             self._route_after_reasoning,
             {
-                "notification": "notification",
+                # "notification": "notification",
                 "refusal": "refusal",
                 "end": END
             }
         )
 
-        # From notification node
-        self.graph.add_edge("notification", END)
+        # From notification node (degraded)
+        # self.graph.add_edge("notification", END)
 
         # From refusal node
         self.graph.add_edge("refusal", END)
@@ -96,10 +96,10 @@ class GraphBuilder:
             return "reasoning"
 
     def _route_after_reasoning(self, state: GraphState) -> str:
-        """Route decision after reasoning"""
-        if getattr(state, 'needs_notification', False):
-            return "notification"
-        elif getattr(state, 'should_refuse', False):
+        """Route decision after reasoning (notification degraded)"""
+        # if getattr(state, 'needs_notification', False):
+        #     return "notification"
+        if getattr(state, 'should_refuse', False):
             return "refusal"
         else:
             return "end"

@@ -8,7 +8,7 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Background
 from fastapi.responses import JSONResponse
 
 from app.ingestion.ingestion_service import IngestionService
-from app.ingestion.validators.base_validator import FileValidator, BatchValidator
+from app.ingestion.validators.file_validator import FileValidator
 from app.ingestion.metadata.extractor import MetadataExtractor
 from app.config import settings
 
@@ -39,8 +39,8 @@ async def ingest_file(
         logger.info(f"Ingesting file: {file.filename}")
 
         # Save uploaded file temporarily
-        temp_path = settings.UPLOADS_DIR / file.filename
-        settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        temp_path = settings.uploads_dir / file.filename
+        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
 
         with open(temp_path, "wb") as buffer:
             content = await file.read()
@@ -66,7 +66,11 @@ async def ingest_file(
 
         # Add metadata
         file_metadata = metadata_extractor.extract_file_metadata(temp_path)
-        processing_metadata = metadata_extractor.extract_processing_metadata(result)
+        # Ensure we pass a dictionary to the metadata extractor
+        if isinstance(result, list):
+            processing_metadata = metadata_extractor.extract_processing_metadata({"data": result})
+        else:
+            processing_metadata = metadata_extractor.extract_processing_metadata(result)
         combined_metadata = metadata_extractor.combine_metadata(file_metadata, processing_metadata)
 
         result['metadata'] = combined_metadata
@@ -123,8 +127,8 @@ async def ingest_batch(
         # Save uploaded files temporarily
         temp_paths = []
         for file in files:
-            temp_path = settings.UPLOADS_DIR / file.filename
-            settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            temp_path = settings.uploads_dir / file.filename
+            settings.uploads_dir.mkdir(parents=True, exist_ok=True)
 
             with open(temp_path, "wb") as buffer:
                 content = await file.read()
@@ -168,7 +172,11 @@ async def ingest_batch(
             if result.get('status') == 'success':
                 file_path = Path(result['file_path'])
                 file_metadata = metadata_extractor.extract_file_metadata(file_path)
-                processing_metadata = metadata_extractor.extract_processing_metadata(result)
+                # Ensure we pass a dictionary to the metadata extractor
+                if isinstance(result, list):
+                    processing_metadata = metadata_extractor.extract_processing_metadata({"data": result})
+                else:
+                    processing_metadata = metadata_extractor.extract_processing_metadata(result)
                 combined_metadata = metadata_extractor.combine_metadata(file_metadata, processing_metadata)
                 result['metadata'] = combined_metadata
 
@@ -203,8 +211,8 @@ async def validate_files(
         # Save uploaded files temporarily
         temp_paths = []
         for file in files:
-            temp_path = settings.UPLOADS_DIR / f"validate_{file.filename}"
-            settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            temp_path = settings.uploads_dir / f"validate_{file.filename}"
+            settings.uploads_dir.mkdir(parents=True, exist_ok=True)
 
             with open(temp_path, "wb") as buffer:
                 content = await file.read()

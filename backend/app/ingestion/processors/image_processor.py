@@ -1,3 +1,4 @@
+from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
 """
 Image processor with OCR capabilities using Tesseract
 """
@@ -39,41 +40,32 @@ class ImageProcessor:
         Returns:
             Preprocessed PIL Image
         """
-        # Convert to grayscale
-        if image.mode != 'L':
-            image = image.convert('L')
-
         # Convert to OpenCV format for processing
         cv_image = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
 
+        # Convert to grayscale for thresholding
+        gray = cv2.cvtColor(cv_image, cv2.COLOR_BGR2GRAY)
+
         # Apply noise reduction
-        cv_image = cv2.medianBlur(cv_image, 3)
+        gray = cv2.medianBlur(gray, 3)
 
         # Apply thresholding for better contrast
-        _, cv_image = cv2.threshold(cv_image, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
         # Convert back to PIL
-        processed_image = Image.fromarray(cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB))
+        processed_image = Image.fromarray(thresh)
 
         return processed_image
 
     def extract_text(self, file_path: Path) -> Dict[str, Any]:
         """
-        Extract text from image using OCR
-
-        Args:
-            file_path: Path to the image file
-
-        Returns:
-            Dictionary containing extracted text and metadata
+        Dual-vector extraction for image: returns two entries (visual, OCR if confidence >70%).
+        Each entry contains embedding, OCR text, resolution, and file path.
+        Returns: List[Dict] with 'type' ('visual' or 'ocr'), 'embedding', 'ocr_text', 'ocr_confidence', 'metadata', 'file_path'.
         """
         try:
             logger.info(f"Processing image: {file_path}")
-
-            # Open image
             image = Image.open(file_path)
-
-            # Get basic metadata
             metadata = {
                 'width': image.width,
                 'height': image.height,
@@ -81,33 +73,38 @@ class ImageProcessor:
                 'format': image.format,
                 'file_size': file_path.stat().st_size,
             }
-
-            # Preprocess for better OCR
             processed_image = self.preprocess_image(image)
-
-            # Extract text using Tesseract
-            text = pytesseract.image_to_string(processed_image)
-
-            # Get confidence data
+            # OCR
+            ocr_text = pytesseract.image_to_string(processed_image).strip()
             confidence_data = pytesseract.image_to_data(processed_image, output_type=pytesseract.Output.DICT)
-
-            # Calculate average confidence
             confidences = [int(conf) for conf in confidence_data['conf'] if conf != '-1']
             avg_confidence = sum(confidences) / len(confidences) if confidences else 0
 
-            result = {
-                'content': text.strip(),
-                'metadata': metadata,
+            embedder = MultimodalEmbedder()
+            results = []
+            # Visual entry
+            visual_embedding = embedder.embed(image)
+            results.append({
+                'type': 'visual',
+                'embedding': visual_embedding,
+                'ocr_text': ocr_text,
                 'ocr_confidence': avg_confidence,
-                'total_chars': len(text.strip()),
-                'modality': 'text',
-                'source_type': 'image',
-                'ocr_data': confidence_data
-            }
-
-            logger.info(f"Successfully processed image: {len(text.strip())} characters, confidence: {avg_confidence:.2f}%")
-            return result
-
+                'metadata': metadata,
+                'file_path': str(file_path)
+            })
+            # OCR entry (only if confidence > 70% and text is not empty)
+            if avg_confidence > 70 and ocr_text:
+                ocr_embedding = embedder.embed(ocr_text)
+                results.append({
+                    'type': 'ocr',
+                    'embedding': ocr_embedding,
+                    'ocr_text': ocr_text,
+                    'ocr_confidence': avg_confidence,
+                    'metadata': metadata,
+                    'file_path': str(file_path)
+                })
+            logger.info(f"Image processed: visual+ocr entries, OCR confidence: {avg_confidence:.2f}%")
+            return results
         except Exception as e:
             logger.error(f"Failed to process image {file_path}: {e}")
             raise Exception(f"Image processing failed: {str(e)}")

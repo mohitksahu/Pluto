@@ -10,14 +10,25 @@ from app.ingestion.processors.pdf_processor import PDFProcessor
 from app.ingestion.processors.image_processor import ImageProcessor
 from app.ingestion.processors.audio_processor import AudioProcessor
 from app.ingestion.processors.text_processor import TextProcessor
-from app.ingestion.chunking.chunker import get_chunker, Chunk
+from app.ingestion.chunking.text_chunker import micro_chunk_text
 from app.config import settings
 
 logger = logging.getLogger(__name__)
 
 
+
+def get_chunker(chunking_strategy: str, chunk_size: int = 1000, overlap: int = 200):
+    """Return a chunker function based on strategy. Only 'character' is supported for now."""
+    from app.ingestion.chunking.text_chunker import micro_chunk_text
+    class CharacterChunker:
+        def chunk_text(self, text, metadata=None):
+            return micro_chunk_text(text, chunk_size=chunk_size, chunk_overlap=overlap)
+    if chunking_strategy == "character":
+        return CharacterChunker()
+    else:
+        raise NotImplementedError(f"Chunking strategy '{chunking_strategy}' not implemented.")
+
 class IngestionService:
-    """Service for ingesting and processing documents"""
 
     def __init__(self):
         self.processors = {
@@ -56,21 +67,38 @@ class IngestionService:
             if not processor:
                 raise ValueError(f"No processor available for file type: {file_path.suffix}")
 
+
             # Extract content
             extraction_result = processor.extract_text(file_path)
+
+            # If extraction_result is a list (image), use the first entry for chunking
+            if isinstance(extraction_result, list) and extraction_result:
+                main_result = extraction_result[0]
+                content = main_result.get('ocr_text', '') or main_result.get('content', '')
+                modality = main_result.get('type', 'image')
+                metadata = main_result.get('metadata', {})
+                source_type = main_result.get('source_type', 'image')
+                total_chars = len(content)
+            else:
+                main_result = extraction_result
+                content = extraction_result.get('content', '')
+                modality = extraction_result.get('modality', 'text')
+                metadata = extraction_result.get('metadata', {})
+                source_type = extraction_result.get('source_type', 'unknown')
+                total_chars = extraction_result.get('total_chars', 0)
 
             # Get chunker
             chunker = get_chunker(chunking_strategy, chunk_size=chunk_size, overlap=chunk_overlap)
 
             # Create chunks
             chunks = chunker.chunk_text(
-                extraction_result['content'],
+                content,
                 metadata={
                     'source_file': str(file_path),
-                    'modality': extraction_result.get('modality', 'text'),
-                    'source_type': extraction_result.get('source_type', 'unknown'),
-                    'extraction_metadata': extraction_result.get('metadata', {}),
-                    'total_chars': extraction_result.get('total_chars', 0)
+                    'modality': modality,
+                    'source_type': source_type,
+                    'extraction_metadata': metadata,
+                    'total_chars': total_chars
                 }
             )
 
@@ -218,15 +246,6 @@ class IngestionService:
             'total_invalid': len(invalid_files)
         }
 
-    def _chunk_to_dict(self, chunk: Chunk) -> Dict[str, Any]:
-        """Convert Chunk object to dictionary"""
-        return {
-            'content': chunk.content,
-            'chunk_id': chunk.chunk_id,
-            'source_file': chunk.source_file,
-            'modality': chunk.modality,
-            'source_type': chunk.source_type,
-            'start_pos': chunk.start_pos,
-            'end_pos': chunk.end_pos,
-            'metadata': chunk.metadata or {}
-        }
+    def _chunk_to_dict(self, chunk: dict) -> Dict[str, Any]:
+        """Convert chunk object to dictionary (for compatibility)"""
+        return dict(chunk) if isinstance(chunk, dict) else {}
