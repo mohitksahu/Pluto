@@ -1,10 +1,16 @@
 import { Link } from "react-router-dom";
+import { useEffect } from "react";
 import ThemeToggle from "../components/common/ThemeToggle";
 import SplashCursor from "../components/SplashCursor";
 import "../styles/Home.css";
 import "../styles/components/about.css";
 
 const About = () => {
+  useEffect(() => {
+    // Scroll to top when component mounts
+    window.scrollTo(0, 0);
+  }, []);
+
   return (
     <div className="about-page">
       {/* Hero */}
