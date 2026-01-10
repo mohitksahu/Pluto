@@ -217,6 +217,14 @@ export default function Home() {
             <h3>Technical Documentation</h3>
             <p>Navigate complex technical docs with precise, sourced answers.</p>
           </div>
+          <div className="use-case">
+            <h3>Business Intelligence</h3>
+            <p>Extract actionable insights from market reports and financial data.</p>
+          </div>
+          <div className="use-case">
+            <h3>Healthcare Analysis</h3>
+            <p>Analyze medical research and patient data with evidence-based accuracy.</p>
+          </div>
         </div>
       </section>
 
