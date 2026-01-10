@@ -68,7 +68,7 @@
 }
 
 .pluto-hero span {
-  color: #4f46e5;
+  color: var(--electric-border-color, #4f46e5);
 }
 
 .pluto-tagline {
@@ -129,7 +129,7 @@
 }
 
 .primary-btn {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  background: var(--electric-border-color, #6366f1);
   color: white;
   border: none;
   padding: 14px 30px;
@@ -138,6 +138,12 @@
   font-size: 1rem;
   font-weight: 600;
   min-width: 140px;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.primary-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px var(--electric-border-color, rgba(99, 102, 241, 0.4));
 }
 
 @media (max-width: 480px) {
@@ -331,7 +337,7 @@
 
 .arrow {
   font-size: 2rem;
-  color: #4f46e5;
+  color: var(--electric-border-color, #4f46e5);
 }
 
 /* Why Evidence Matters */
@@ -402,6 +408,42 @@
   font-size: 2rem;
   font-weight: bold;
   border: 1px solid var(--card-border);
+  position: relative;
+  overflow: hidden;
+}
+
+.pluto-interface-svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.video-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  border-radius: 16px;
+}
+
+.video-player:hover .video-overlay {
+  opacity: 1;
+}
+
+.play-button {
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.play-button:hover {
+  transform: scale(1.1);
 }
 
 .video-caption {
@@ -479,14 +521,19 @@
 }
 
 .cta-button {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  background: var(--electric-border-color, #6366f1);
   color: white;
   border: none;
   padding: 18px 40px;
   border-radius: 12px;
   font-size: 1.1rem;
   cursor: pointer;
-  transition: transform 0.3s ease;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.cta-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px var(--electric-border-color, rgba(99, 102, 241, 0.4));
 }
 
 .cta-button:hover {
@@ -511,7 +558,7 @@
 .pluto-symbol {
   width: 50px;
   height: 50px;
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  background: var(--electric-border-color, #6366f1);
   color: white;
   border-radius: 50%;
   display: flex;
@@ -519,13 +566,33 @@
   justify-content: center;
   font-weight: bold;
   font-size: 1.2rem;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+  box-shadow: 0 4px 12px var(--electric-border-color, rgba(79, 70, 229, 0.3));
+  transition: transform 0.3s ease;
+}
+
+.pluto-symbol:hover {
+  transform: scale(1.1);
 }
 
 .decorative-text {
   font-size: 1.1rem;
   color: var(--text-color);
   font-weight: 500;
+}
+
+.decorative-subtitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 0.9rem;
+  color: var(--secondary-text);
+  flex-wrap: wrap;
+}
+
+.decorative-subtitle span {
+  white-space: nowrap;
 }
 
 /* Footer */
