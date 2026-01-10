@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react';
-import GradientText from '../GradientText';
 
 export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading, pageName, onPageNameChange }) {
   const [inputValue, setInputValue] = useState('');
@@ -72,20 +71,14 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
             onChange={(e) => setTempTitle(e.target.value)}
             onBlur={handleTitleBlur}
             onKeyDown={handleTitleKeyDown}
-            className="text-lg font-medium bg-transparent border-none outline-none text-white w-full"
-            style={{
-              background: 'linear-gradient(90deg, #5227FF, #FF9FFC, #B19EEF)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text'
-            }}
+            className="text-lg font-medium bg-transparent border-none outline-none text-[var(--text-color)] w-full pl-6"
           />
         ) : (
           <button
             onClick={handleTitleClick}
             className="text-lg font-medium text-left hover:opacity-80 transition-opacity duration-200"
           >
-            <GradientText>{pageName}</GradientText>
+            <span className="text-[var(--text-color)]">{pageName}</span>
           </button>
         )}
       </div>
