@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import "../styles/components/about.css";
 
 const About = () => {
@@ -5,6 +6,9 @@ const About = () => {
     <div className="about-page">
       {/* Hero */}
       <section className="about-hero">
+        <Link to="/" className="back-button">
+          ← Back to Home
+        </Link>
         <h1 className="about-title">
           About <span>PLUTO</span>
         </h1>
