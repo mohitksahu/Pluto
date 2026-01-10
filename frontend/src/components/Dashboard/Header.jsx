@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react';
-import GradientText from '../GradientText';
 
 export default function Header({ user }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -44,7 +43,7 @@ export default function Header({ user }) {
       {/* Logo */}
       <div className="flex items-center">
         <h1 className="text-2xl font-medium tracking-tight">
-          <GradientText>PLUTO<span className="text-pluto-purple">.</span></GradientText>
+          <span className="text-[var(--text-color)]">PLUTO<span className="text-pluto-purple">.</span></span>
         </h1>
       </div>
 

@@ -9,9 +9,9 @@ export default {
     extend: {
       colors: {
         pluto: {
-          purple: '#a78bfa',
-          'purple-dark': '#8b5cf6',
-          'purple-light': '#c4b5fd',
+          purple: '#6366f1',
+          'purple-dark': '#4f46e5',
+          'purple-light': '#a5b4fc',
         },
         dark: {
           bg: '#1B1B1D',
