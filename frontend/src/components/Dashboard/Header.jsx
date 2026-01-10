@@ -1,10 +1,12 @@
+import GradientText from '../GradientText';
+
 export default function Header() {
   return (
     <header className="h-16 flex items-center justify-between px-8 border-b border-dark-border dark:border-dark-border">
       {/* Logo */}
       <div className="flex items-center">
-        <h1 className="text-2xl font-medium tracking-tight text-white">
-          PLUTO<span className="text-pluto-purple">.</span>
+        <h1 className="text-2xl font-medium tracking-tight">
+          <GradientText>PLUTO<span className="text-pluto-purple">.</span></GradientText>
         </h1>
       </div>
 

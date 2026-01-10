@@ -1,8 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
+import GradientText from '../GradientText';
 
-export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading }) {
+export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading, pageName, onPageNameChange }) {
   const [inputValue, setInputValue] = useState('');
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [tempTitle, setTempTitle] = useState(pageName);
   const messagesEndRef = useRef(null);
+  const titleInputRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -11,6 +15,37 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  useEffect(() => {
+    if (isEditingTitle && titleInputRef.current) {
+      titleInputRef.current.focus();
+      titleInputRef.current.select();
+    }
+  }, [isEditingTitle]);
+
+  const handleTitleClick = () => {
+    setTempTitle(pageName);
+    setIsEditingTitle(true);
+  };
+
+  const handleTitleBlur = () => {
+    if (tempTitle.trim()) {
+      onPageNameChange(tempTitle.trim());
+    } else {
+      setTempTitle(pageName);
+    }
+    setIsEditingTitle(false);
+  };
+
+  const handleTitleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleTitleBlur();
+    } else if (e.key === 'Escape') {
+      setTempTitle(pageName);
+      setIsEditingTitle(false);
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -27,6 +62,34 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
       ${rightPanelOpen ? 'mr-6' : 'mr-6'}
       transition-all duration-300
     `}>
+      {/* Page Title Header */}
+      <div className="px-6 pt-4 pb-3 border-b border-dark-border">
+        {isEditingTitle ? (
+          <input
+            ref={titleInputRef}
+            type="text"
+            value={tempTitle}
+            onChange={(e) => setTempTitle(e.target.value)}
+            onBlur={handleTitleBlur}
+            onKeyDown={handleTitleKeyDown}
+            className="text-lg font-medium bg-transparent border-none outline-none text-white w-full"
+            style={{
+              background: 'linear-gradient(90deg, #5227FF, #FF9FFC, #B19EEF)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              backgroundClip: 'text'
+            }}
+          />
+        ) : (
+          <button
+            onClick={handleTitleClick}
+            className="text-lg font-medium text-left hover:opacity-80 transition-opacity duration-200"
+          >
+            <GradientText>{pageName}</GradientText>
+          </button>
+        )}
+      </div>
+
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto mb-4">
         {messages.length === 0 && !isLoading ? (

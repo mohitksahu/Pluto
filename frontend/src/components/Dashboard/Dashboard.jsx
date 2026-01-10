@@ -10,6 +10,7 @@ export default function Dashboard() {
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [sources, setSources] = useState([]);
   const [sourcesLoading, setSourcesLoading] = useState(false);
+  const [pageName, setPageName] = useState('Untitled page');
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [evidenceData, setEvidenceData] = useState(null);
@@ -63,6 +64,8 @@ export default function Dashboard() {
             leftPanelOpen={leftPanelOpen}
             rightPanelOpen={rightPanelOpen}
             isLoading={messagesLoading}
+            pageName={pageName}
+            onPageNameChange={setPageName}
           />
 
           {/* Right Panel - Evidence */}
