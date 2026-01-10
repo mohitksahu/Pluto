@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import GradientText from '../components/GradientText';
 import "../styles/components/Login.css";
 
 export default function Login() {
@@ -16,18 +17,13 @@ export default function Login() {
     // TODO: Implement Google OAuth
   };
 
-  const handleGithubLogin = () => {
-    console.log('GitHub login clicked');
-    // TODO: Implement GitHub OAuth
-  };
-
   return (
     <div className="login-page">
       <div className="login-card">
         {/* Header */}
         <div className="login-header">
           <h1>
-            PLUTO<span>.</span>
+            <GradientText>PLUTO<span>.</span></GradientText>
           </h1>
           <p className="login-tagline">Truth needs evidence</p>
         </div>
@@ -72,17 +68,6 @@ export default function Login() {
           <button className="oauth-btn google" type="button" onClick={handleGoogleLogin}>
             Continue with Google
           </button>
-
-          <button className="oauth-btn github" type="button" onClick={handleGithubLogin}>
-            Continue with GitHub
-          </button>
-        </div>
-
-        {/* Footer */}
-        <div className="login-footer">
-          <p>
-            Don't have an account? <span>Create one</span>
-          </p>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import PillNav from "../components/common/PillNav";
 import ThemeToggle from "../components/common/ThemeToggle";
+import GradientText from "../components/GradientText";
 import "../styles/Home.css";
 
 export default function Home() {
@@ -51,7 +52,7 @@ export default function Home() {
       {/* HERO */}
       <section className="pluto-hero fade-in" ref={addToRefs}>
         <h1>
-          PLUTO<span>.</span>
+          <GradientText>PLUTO<span>.</span></GradientText>
         </h1>
         <p className="pluto-tagline">Truth needs evidence</p>
 
