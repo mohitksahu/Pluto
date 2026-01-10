@@ -540,6 +540,11 @@
   transform: scale(1.05);
 }
 
+.cta-button-link {
+  text-decoration: none;
+  display: inline-block;
+}
+
 /* PLUTO Decorative */
 .pluto-decorative {
   padding: 60px 20px;

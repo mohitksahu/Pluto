@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import PillNav from "../components/common/PillNav";
 import ThemeToggle from "../components/common/ThemeToggle";
 import GradientText from "../components/GradientText";
@@ -312,7 +312,9 @@ export default function Home() {
       <section className="final-cta fade-in" ref={addToRefs}>
         <h2>Start with Evidence</h2>
         <p>Experience the power of grounded AI reasoning.</p>
-        <button className="cta-button">Get Started with PLUTO</button>
+        <Link to="/about" className="cta-button-link">
+          <button className="cta-button">Learn More About PLUTO</button>
+        </Link>
       </section>
 
       {/* PLUTO DECORATIVE */}
