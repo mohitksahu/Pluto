@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import ThemeToggle from "../components/common/ThemeToggle";
 import "../styles/Home.css";
 import "../styles/components/about.css";
@@ -9,11 +8,8 @@ const About = () => {
       <ThemeToggle />
       {/* Hero */}
       <section className="about-hero">
-        <Link to="/" className="back-button">
-          ← Back to Home
-        </Link>
         <h1 className="about-title">
-          About <span>PLUTO</span>
+          About <span>PLUTO.</span>
         </h1>
         <p className="about-subtitle">Retrieval-Augmented Generation for Evidence-Based Intelligence</p>
       </section>
