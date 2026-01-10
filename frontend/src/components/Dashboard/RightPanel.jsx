@@ -1,4 +1,4 @@
-export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading }) {
+export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, width = 300 }) {
   if (!isOpen) {
     return (
       <div className="w-16 flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)]">
@@ -18,7 +18,7 @@ export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading }
   const hasEvidence = evidenceData && evidenceData.cards && evidenceData.cards.length > 0;
 
   return (
-    <aside className="w-300 flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col">
+    <aside className="flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col" style={{ width: `${width}px` }}>
       {/* Panel Header */}
       <div className="flex items-center justify-between px-6 py-4">
         <h2 className="text-base font-medium text-white">Evidence</h2>
