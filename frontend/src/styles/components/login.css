@@ -13,7 +13,6 @@
   --signup-color: #6366f1;
   --divider-color: #9ca3af;
   --oauth-bg: #ffffff;
-  --footer-color: #6b7280;
 }
 
 [data-theme="dark"] {
@@ -29,7 +28,6 @@
   --signup-color: #6366f1;
   --divider-color: #d1d5db;
   --oauth-bg: #111111;
-  --footer-color: #d1d5db;
 }
 
 .login-page {
@@ -87,9 +85,7 @@
   }
 }
 
-.login-header h1 span {
-  /* Remove purple color since GradientText handles the styling */
-}
+
 
 .login-tagline {
   margin-top: 8px;
@@ -244,36 +240,4 @@
   font-size: 1.1rem;
   color: #ea4335;
   margin-right: 8px;
-}
-
-.github {
-  color: #24292f;
-  border-color: var(--card-border);
-}
-
-.github::before {
-  content: '🐙';
-  font-size: 1.1rem;
-  margin-right: 8px;
-}
-
-/* Footer */
-.login-footer {
-  margin-top: 28px;
-  text-align: center;
-  font-size: 0.9rem;
-  color: var(--footer-color);
-}
-
-@media (max-width: 480px) {
-  .login-footer {
-    margin-top: 24px;
-    font-size: 0.85rem;
-  }
-}
-
-.login-footer span {
-  color: var(--signup-color);
-  cursor: pointer;
-  font-weight: 500;
 }
