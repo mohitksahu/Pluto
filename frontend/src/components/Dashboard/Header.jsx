@@ -40,7 +40,7 @@ export default function Header({ user }) {
   }, [isDropdownOpen]);
 
   return (
-    <header className="h-16 flex items-center justify-between px-8 border-b border-dark-border dark:border-dark-border">
+    <header className="h-16 flex items-center justify-between px-8 border-b border-[var(--card-border,#1f1f2e)]">
       {/* Logo */}
       <div className="flex items-center">
         <h1 className="text-2xl font-medium tracking-tight">
@@ -60,10 +60,10 @@ export default function Header({ user }) {
 
         {/* Search Icon - Hidden for offline mode. Remove 'hidden' class to re-enable for online use */}
         <button 
-          className="p-2 rounded-xl hover:bg-dark-surface transition-all duration-200 hidden"
+          className="p-2 rounded-xl hover:bg-[var(--card-bg,#14141f)] transition-all duration-200 hidden"
           aria-label="Search"
         >
-          <svg className="w-5 h-5 text-dark-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-5 h-5 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
         </button>
@@ -81,16 +81,16 @@ export default function Header({ user }) {
 
           {/* Dropdown Menu */}
           {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-64 rounded-xl bg-dark-surface/95 backdrop-blur-glass border border-dark-border shadow-2xl shadow-black/50 overflow-hidden z-50">
+            <div className="absolute right-0 mt-2 w-64 rounded-xl bg-[var(--card-bg,#14141f)]/95 backdrop-blur-glass border border-[var(--card-border,#1f1f2e)] shadow-2xl shadow-black/50 overflow-hidden z-50">
               {user ? (
                 <>
                   {/* User Info */}
-                  <div className="px-4 py-3 border-b border-dark-border">
+                  <div className="px-4 py-3 border-b border-[var(--card-border,#1f1f2e)]">
                     <p className="text-sm font-medium text-white truncate">
                       {user.name || 'User'}
                     </p>
                     {user.email && (
-                      <p className="text-xs text-dark-text-muted truncate mt-1">
+                      <p className="text-xs text-[var(--secondary-text,#9ca3af)] truncate mt-1">
                         {user.email}
                       </p>
                     )}
@@ -99,13 +99,13 @@ export default function Header({ user }) {
                   {/* Menu Items */}
                   <div className="py-1">
                     <button
-                      className="w-full px-4 py-2 text-sm text-dark-text hover:bg-dark-surface text-left transition-colors duration-200 cursor-not-allowed opacity-50"
+                      className="w-full px-4 py-2 text-sm text-[var(--text-color,#e5e7eb)] hover:bg-[var(--card-bg,#14141f)] text-left transition-colors duration-200 cursor-not-allowed opacity-50"
                       disabled
                     >
                       Account settings
                     </button>
                     <button
-                      className="w-full px-4 py-2 text-sm text-dark-text hover:bg-dark-surface text-left transition-colors duration-200"
+                      className="w-full px-4 py-2 text-sm text-[var(--text-color,#e5e7eb)] hover:bg-[var(--card-bg,#14141f)] text-left transition-colors duration-200"
                       onClick={() => {
                         setIsDropdownOpen(false);
                         // Backend will handle logout
@@ -118,7 +118,7 @@ export default function Header({ user }) {
               ) : (
                 /* Not Signed In State */
                 <div className="px-4 py-3">
-                  <p className="text-sm text-dark-text-muted text-center">
+                  <p className="text-sm text-[var(--secondary-text,#9ca3af)] text-center">
                     Not signed in
                   </p>
                 </div>

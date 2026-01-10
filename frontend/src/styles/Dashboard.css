@@ -6,8 +6,8 @@ html {
 }
 
 body {
-  background: #0a0a0f;
-  color: #e5e7eb;
+  background: var(--bg-color, #000000);
+  color: var(--text-color, #ffffff);
 }
 
 /* Custom Scrollbar */

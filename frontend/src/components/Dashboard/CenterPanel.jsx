@@ -63,7 +63,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
       transition-all duration-300
     `}>
       {/* Page Title Header */}
-      <div className="px-6 pt-4 pb-3 border-b border-dark-border">
+      <div className="px-6 pt-4 pb-3 border-b border-[var(--card-border,#1f1f2e)]">
         {isEditingTitle ? (
           <input
             ref={titleInputRef}
@@ -95,7 +95,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
         {messages.length === 0 && !isLoading ? (
           /* Empty State - Minimal Placeholder */
           <div className="h-full flex items-center justify-center">
-            <p className="text-dark-text-muted text-sm">
+            <p className="text-[var(--secondary-text,#9ca3af)] text-sm">
               Ask a question to begin…
             </p>
           </div>
@@ -110,8 +110,8 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                   /* User Message */
                   <div className="max-w-2xl">
                     <div className="flex items-start gap-3 justify-end">
-                      <div className="bg-dark-surface rounded-2xl px-5 py-3 border border-dark-border">
-                        <p className="text-white text-sm leading-relaxed">
+                      <div className="bg-[var(--card-bg,#14141f)] rounded-2xl px-5 py-3 border border-[var(--card-border,#1f1f2e)]">
+                        <p className="text-[var(--text-color,#e5e7eb)] text-sm leading-relaxed">
                           {message.content}
                         </p>
                       </div>
@@ -124,15 +124,15 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                   /* AI Response */
                   <div className="max-w-3xl">
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-dark-surface border border-dark-border flex items-center justify-center flex-shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] flex items-center justify-center flex-shrink-0">
                         <svg className="w-4 h-4 text-pluto-purple" fill="currentColor" viewBox="0 0 20 20">
                           <path d="M10 3.5a1.5 1.5 0 013 0V4a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-.5a1.5 1.5 0 000 3h.5a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-.5a1.5 1.5 0 00-3 0v.5a1 1 0 01-1 1H6a1 1 0 01-1-1v-3a1 1 0 00-1-1h-.5a1.5 1.5 0 010-3H4a1 1 0 001-1V6a1 1 0 011-1h3a1 1 0 001-1v-.5z" />
                         </svg>
                       </div>
                       <div className="flex-1">
-                        <div className="bg-dark-surface/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-dark-border">
+                        <div className="bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-[var(--card-border,#1f1f2e)]">
                           {/* Response Content */}
-                          <div className="text-dark-text text-sm leading-relaxed space-y-2">
+                          <div className="text-[var(--text-color,#e5e7eb)] text-sm leading-relaxed space-y-2">
                             {message.content.split('\n').map((line, idx) => {
                               if (line.startsWith('•')) {
                                 return (
@@ -148,11 +148,11 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
 
                           {/* Source Citations */}
                           {message.citations && message.citations.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-dark-border">
+                            <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-[var(--card-border,#1f1f2e)]">
                               {message.citations.map((citation, idx) => (
                                 <button
                                   key={idx}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-dark-surface border border-dark-border hover:border-pluto-purple/50 text-xs text-dark-text-muted hover:text-pluto-purple transition-all duration-200"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] hover:border-pluto-purple/50 text-xs text-[var(--secondary-text,#9ca3af)] hover:text-pluto-purple transition-all duration-200"
                                 >
                                   <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                                     <path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" />
@@ -175,13 +175,13 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
               <div className="flex justify-start">
                 <div className="max-w-3xl">
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-full bg-dark-surface border border-dark-border flex items-center justify-center flex-shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] flex items-center justify-center flex-shrink-0">
                       <svg className="w-4 h-4 text-pluto-purple" fill="currentColor" viewBox="0 0 20 20">
                         <path d="M10 3.5a1.5 1.5 0 013 0V4a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-.5a1.5 1.5 0 000 3h.5a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-.5a1.5 1.5 0 00-3 0v.5a1 1 0 01-1 1H6a1 1 0 01-1-1v-3a1 1 0 00-1-1h-.5a1.5 1.5 0 010-3H4a1 1 0 001-1V6a1 1 0 011-1h3a1 1 0 001-1v-.5z" />
                       </svg>
                     </div>
                     <div className="flex-1">
-                      <div className="bg-dark-surface/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-dark-border">
+                      <div className="bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-[var(--card-border,#1f1f2e)]">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow"></div>
                           <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow" style={{ animationDelay: '0.2s' }}></div>
@@ -208,7 +208,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder="Ask a question grounded in your sources…"
-              className="w-full px-5 py-4 pr-12 rounded-2xl bg-dark-surface border border-dark-border focus:border-pluto-purple focus:ring-2 focus:ring-pluto-purple/20 text-white placeholder-dark-text-muted outline-none transition-all duration-200"
+              className="w-full px-5 py-4 pr-12 rounded-2xl bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] focus:border-pluto-purple focus:ring-2 focus:ring-pluto-purple/20 text-[var(--text-color,#e5e7eb)] placeholder-[var(--secondary-text,#9ca3af)] outline-none transition-all duration-200"
             />
             <button
               type="submit"

@@ -24,7 +24,7 @@ function IngestionStatus() {
     <div className="card">
       <h2 className="text-2xl font-semibold mb-4">Ingestion Status</h2>
       {status.length === 0 ? (
-        <p className="text-gray-600">No recent ingestions.</p>
+        <p className="text-[var(--secondary-text,#6b7280)]">No recent ingestions.</p>
       ) : (
         <ul className="space-y-2">
           {status.map((item, index) => (
