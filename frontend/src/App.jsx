@@ -5,7 +5,8 @@ import Query from './pages/Query';
 import Ingest from './pages/Ingest';
 import Results from './pages/Results';
 import NotFound from './pages/NotFound';
-import Login from './pages/login';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
 
 function App() {
   return (
@@ -15,11 +16,12 @@ function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
-          <Route path="/query" element={<Query />} />
-          <Route path="/ingest" element={<Ingest />} />
-          <Route path="/results" element={<Results />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/query" element={<Query />} />
+            <Route path="/ingest" element={<Ingest />} />
+            <Route path="/results" element={<Results />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
       </div>
     </Router>
     </ThemeProvider>
