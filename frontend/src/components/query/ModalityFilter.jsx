@@ -15,12 +15,12 @@ function ModalityFilter({ selected, onChange }) {
 
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-2">
+      <label className="block text-sm font-medium text-[var(--text-color,#ffffff)] mb-2">
         Select modalities to search
       </label>
       <div className="flex flex-wrap gap-4">
         {modalities.map((modality) => (
-          <label key={modality.id} className="flex items-center">
+          <label key={modality.id} className="flex items-center text-[var(--text-color,#ffffff)]">
             <input
               type="checkbox"
               checked={selected.includes(modality.id)}

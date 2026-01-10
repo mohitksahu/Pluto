@@ -15,9 +15,9 @@ function Query() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-[var(--bg-color,#000000)] text-[var(--text-color,#ffffff)] p-4 py-8">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">Query the System</h1>
+        <h1 className="text-3xl font-bold text-[var(--text-color,#ffffff)] mb-6">Query the System</h1>
         <form onSubmit={handleSubmit} className="space-y-6">
           <QueryInput value={query} onChange={setQuery} />
           <ModalityFilter

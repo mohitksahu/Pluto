@@ -28,13 +28,13 @@ function Results() {
   };
 
   if (loading) {
-    return <div className="container mx-auto px-4 py-8 text-center">Loading...</div>;
+    return <div className="min-h-screen bg-[var(--bg-color,#000000)] text-[var(--text-color,#ffffff)] p-4 py-8 text-center">Loading...</div>;
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-[var(--bg-color,#000000)] text-[var(--text-color,#ffffff)] p-4 py-8">
       <div className="max-w-6xl mx-auto space-y-8">
-        <h1 className="text-3xl font-bold text-gray-900">Query Results</h1>
+        <h1 className="text-3xl font-bold text-[var(--text-color,#ffffff)]">Query Results</h1>
         <GeneratedResponse response={results?.response} />
         <EvidencePanel evidence={results?.evidence} />
       </div>
