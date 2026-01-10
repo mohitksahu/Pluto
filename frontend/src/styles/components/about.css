@@ -9,6 +9,28 @@
 .about-hero {
   text-align: center;
   margin-bottom: 70px;
+  position: relative;
+}
+
+.back-button {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  color: #6a5cff;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 16px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+  background: rgba(106, 92, 255, 0.1);
+  border: 1px solid rgba(106, 92, 255, 0.2);
+}
+
+.back-button:hover {
+  background: rgba(106, 92, 255, 0.2);
+  color: #5a4aff;
+  transform: translateX(-2px);
 }
 
 .about-title {
@@ -274,6 +296,14 @@
 @media (max-width: 768px) {
   .about-title {
     font-size: 48px;
+  }
+
+  .back-button {
+    position: relative;
+    left: auto;
+    top: auto;
+    margin-bottom: 20px;
+    display: inline-block;
   }
 
   .architecture-grid,
