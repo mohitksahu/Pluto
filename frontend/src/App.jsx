@@ -8,6 +8,7 @@ import Results from './pages/Results';
 import NotFound from './pages/NotFound';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import About from './pages/about';
 
 function App() {
   return (
@@ -19,6 +20,7 @@ function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+            <Route path="/about" element={<About />} />
             <Route path="/query" element={<Query />} />
             <Route path="/ingest" element={<Ingest />} />
             <Route path="/results" element={<Results />} />
