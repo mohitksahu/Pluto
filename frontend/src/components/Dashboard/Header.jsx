@@ -10,6 +10,14 @@ export default function Header() {
 
       {/* Right Icons */}
       <div className="flex items-center gap-4">
+        {/* New Notebook Button */}
+        <button className="py-2 px-4 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark text-white text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-lg shadow-pluto-purple/20 hover:shadow-pluto-purple/40">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+          New Notebook
+        </button>
+
         {/* Search Icon */}
         <button 
           className="p-2 rounded-xl hover:bg-dark-surface transition-all duration-200"
