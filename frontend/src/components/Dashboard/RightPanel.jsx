@@ -1,4 +1,4 @@
-export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, width = 260 }) {
+export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, width, onResizeStart }) {
   if (!isOpen) {
     return (
       <div className="w-16 flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)]">
@@ -18,7 +18,7 @@ export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, 
   const hasEvidence = evidenceData && evidenceData.cards && evidenceData.cards.length > 0;
 
   return (
-    <aside className="flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col" style={{ width: `${width}px` }}>
+    <aside className="flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col relative" style={{ width: width || 300 }}>
       {/* Panel Header */}
       <div className="flex items-center justify-between px-6 py-4">
         <h2 className="text-base font-medium text-white">Evidence</h2>
@@ -209,6 +209,12 @@ export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, 
           </div>
         </div>
       )}
+
+      {/* Resizer */}
+      <div
+        className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-[var(--card-border,#1f1f2e)]/50 active:bg-[var(--card-border,#1f1f2e)] transition-colors z-10"
+        onMouseDown={onResizeStart}
+      />
     </aside>
   );
 }
