@@ -1,0 +1,493 @@
+/* Base */
+.pluto-page {
+  background: #ffffff;
+  color: #111827;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+/* Animations */
+.fade-in {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.fade-in.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Navbar */
+.pluto-navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 48px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.pluto-logo {
+  font-weight: 700;
+  font-size: 1.3rem;
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.nav-btn {
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.login-btn {
+  color: #4f46e5;
+}
+
+.signup-btn {
+  background: #4f46e5;
+  color: white;
+}
+
+/* Hero */
+.pluto-hero {
+  text-align: center;
+  padding: 100px 20px 70px;
+}
+
+.pluto-hero h1 {
+  font-size: clamp(3rem, 6vw, 5rem);
+  font-weight: 700;
+}
+
+.pluto-hero span {
+  color: #4f46e5;
+}
+
+.pluto-tagline {
+  margin-top: 12px;
+  font-size: 1.3rem;
+  color: #4f46e5;
+  font-weight: 500;
+}
+
+.pluto-subtitle {
+  max-width: 650px;
+  margin: 22px auto;
+  color: #6b7280;
+  line-height: 1.6;
+}
+
+/* CTA */
+.pluto-cta {
+  margin-top: 36px;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.primary-btn {
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: white;
+  border: none;
+  padding: 14px 30px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.secondary-btn {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  padding: 14px 30px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+/* Preview */
+.pluto-preview {
+  padding: 90px 20px;
+  display: flex;
+  justify-content: center;
+}
+
+.preview-window {
+  max-width: 900px;
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+  background: #ffffff;
+}
+
+.preview-header {
+  padding: 14px 18px;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  font-weight: 600;
+}
+
+.preview-body {
+  padding: 24px;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+}
+
+.preview-chat {
+  background: #f9fafb;
+  padding: 18px;
+  border-radius: 10px;
+}
+
+.chat-line {
+  margin-bottom: 10px;
+  font-size: 0.95rem;
+}
+
+.preview-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.doc-card {
+  background: #eef2ff;
+  padding: 14px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+/* Features */
+.pluto-features {
+  padding: 90px 20px;
+  max-width: 1100px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 24px;
+}
+
+.feature-card {
+  padding: 28px;
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+.feature-card h3 {
+  margin-bottom: 8px;
+  font-size: 1.05rem;
+}
+
+.feature-card p {
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+/* RAG Architecture Overview */
+.rag-architecture {
+  padding: 90px 20px;
+  max-width: 1100px;
+  margin: auto;
+  text-align: center;
+}
+
+.rag-architecture h2 {
+  font-size: 2.5rem;
+  margin-bottom: 50px;
+  color: #111827;
+}
+
+.architecture-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.component {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 30px;
+  max-width: 200px;
+  text-align: center;
+}
+
+.component h4 {
+  margin: 0 0 10px 0;
+  font-size: 1.2rem;
+  color: #111827;
+}
+
+.component p {
+  color: #6b7280;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.arrow {
+  font-size: 2rem;
+  color: #4f46e5;
+}
+
+/* Why Evidence Matters */
+.why-evidence {
+  padding: 90px 20px;
+  max-width: 1100px;
+  margin: auto;
+  text-align: center;
+  background: #f9fafb;
+}
+
+.why-evidence h2 {
+  font-size: 2.5rem;
+  margin-bottom: 50px;
+  color: #111827;
+}
+
+.comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+}
+
+.column {
+  padding: 40px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+}
+
+.column h3 {
+  margin: 0 0 20px 0;
+  font-size: 1.5rem;
+  color: #111827;
+}
+
+.column p {
+  color: #6b7280;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Video / Motion Section */
+.video-section {
+  padding: 90px 20px;
+  max-width: 1100px;
+  margin: auto;
+  text-align: center;
+}
+
+.video-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.video-player {
+  width: 100%;
+  max-width: 800px;
+  height: 450px;
+  background: #000;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 2rem;
+  font-weight: bold;
+}
+
+.video-caption {
+  max-width: 600px;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+/* Built for Research & Decision Making */
+.built-for {
+  padding: 90px 20px;
+  max-width: 1100px;
+  margin: auto;
+  text-align: center;
+}
+
+.built-for h2 {
+  font-size: 2.5rem;
+  margin-bottom: 50px;
+  color: #111827;
+}
+
+.use-cases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 24px;
+}
+
+.use-case {
+  padding: 30px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.use-case:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+}
+
+.use-case h3 {
+  margin: 0 0 15px 0;
+  font-size: 1.3rem;
+  color: #111827;
+}
+
+.use-case p {
+  color: #6b7280;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Final CTA */
+.final-cta {
+  padding: 90px 20px;
+  max-width: 1100px;
+  margin: auto;
+  text-align: center;
+  background: linear-gradient(135deg, #f0f4ff, #e0e7ff);
+  border-radius: 24px;
+  margin-bottom: 50px;
+}
+
+.final-cta h2 {
+  font-size: 3rem;
+  margin: 0 0 20px 0;
+  color: #111827;
+}
+
+.final-cta p {
+  font-size: 1.2rem;
+  color: #6b7280;
+  margin: 0 0 40px 0;
+}
+
+.cta-button {
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: white;
+  border: none;
+  padding: 18px 40px;
+  border-radius: 12px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.cta-button:hover {
+  transform: scale(1.05);
+}
+
+/* PLUTO Decorative */
+.pluto-decorative {
+  padding: 60px 20px;
+  text-align: center;
+  background: #000000;
+  border-top: 1px solid #333333;
+}
+
+.decorative-content {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.pluto-symbol {
+  width: 50px;
+  height: 50px;
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 1.2rem;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+}
+
+.decorative-text {
+  font-size: 1.1rem;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+/* Footer */
+.pluto-footer {
+  padding: 40px;
+  text-align: center;
+  color: #ffffff;
+  background: #000000;
+  border-top: 1px solid #333333;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .pluto-navbar {
+    padding: 20px 24px;
+  }
+
+  .nav-buttons {
+    gap: 8px;
+  }
+
+  .nav-btn {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
+  .preview-body {
+    grid-template-columns: 1fr;
+  }
+
+  .architecture-diagram {
+    flex-direction: column;
+  }
+
+  .comparison {
+    grid-template-columns: 1fr;
+  }
+
+  .video-player {
+    height: 250px;
+  }
+
+  .use-cases {
+    grid-template-columns: 1fr;
+  }
+
+  .final-cta h2 {
+    font-size: 2rem;
+  }
+
+  .decorative-content {
+    flex-wrap: wrap;
+  }
+
+  .pluto-symbol {
+    width: 40px;
+    height: 40px;
+    font-size: 1rem;
+  }
+}
