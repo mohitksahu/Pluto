@@ -15,6 +15,7 @@ export default function Dashboard() {
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [evidenceData, setEvidenceData] = useState(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [user, setUser] = useState(null); // Backend will provide user data
 
   const handleSendMessage = (message) => {
     const newMessage = {
@@ -43,7 +44,7 @@ export default function Dashboard() {
       <div className="max-w-desktop mx-auto h-screen flex flex-col">
         
         {/* Header */}
-        <Header />
+        <Header user={user} />
 
         {/* Main Content Area with 12-column grid */}
         <div className="flex-1 flex overflow-hidden px-8 pb-6">
