@@ -22,7 +22,15 @@ def get_chunker(chunking_strategy: str, chunk_size: int = 1000, overlap: int = 2
     from app.ingestion.chunking.text_chunker import micro_chunk_text
     class CharacterChunker:
         def chunk_text(self, text, metadata=None):
-            return micro_chunk_text(text, chunk_size=chunk_size, chunk_overlap=overlap)
+            raw_chunks = micro_chunk_text(text, chunk_size=chunk_size, chunk_overlap=overlap)
+            # Add metadata to each chunk
+            for chunk in raw_chunks:
+                if metadata:
+                    chunk.update(metadata)
+                # Ensure required fields are present
+                chunk.setdefault('content', chunk.get('chunk', ''))
+                chunk.setdefault('modality', metadata.get('modality', 'text') if metadata else 'text')
+            return raw_chunks
     if chunking_strategy == "character":
         return CharacterChunker()
     else:
@@ -71,15 +79,27 @@ class IngestionService:
             # Extract content
             extraction_result = processor.extract_text(file_path)
 
-            # If extraction_result is a list (image), use the first entry for chunking
+            # Handle different extraction result formats
             if isinstance(extraction_result, list) and extraction_result:
-                main_result = extraction_result[0]
-                content = main_result.get('ocr_text', '') or main_result.get('content', '')
-                modality = main_result.get('type', 'image')
-                metadata = main_result.get('metadata', {})
-                source_type = main_result.get('source_type', 'image')
-                total_chars = len(content)
+                # Check if this is a PDF (list of page dicts) or image (list of entries)
+                first_item = extraction_result[0]
+                if 'page_number' in first_item:
+                    # PDF: aggregate all page text
+                    content = '\n\n'.join(page.get('text', '') for page in extraction_result if page.get('text', '').strip())
+                    modality = 'text'
+                    metadata = first_item.get('metadata', {})
+                    source_type = 'pdf'
+                    total_chars = len(content)
+                else:
+                    # Image: use first entry for chunking
+                    main_result = extraction_result[0]
+                    content = main_result.get('ocr_text', '') or main_result.get('content', '')
+                    modality = main_result.get('type', 'image')
+                    metadata = main_result.get('metadata', {})
+                    source_type = main_result.get('source_type', 'image')
+                    total_chars = len(content)
             else:
+                # Single result (text files, etc.)
                 main_result = extraction_result
                 content = extraction_result.get('content', '')
                 modality = extraction_result.get('modality', 'text')

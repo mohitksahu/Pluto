@@ -103,3 +103,25 @@ Provide your assessment:"""
         except Exception as e:
             logger.error(f"Failed to evaluate evidence: {e}")
             raise
+
+    async def generate(self, prompt: str, max_tokens: Optional[int] = None) -> str:
+        """
+        Async wrapper for generate_response
+        
+        Args:
+            prompt: Input prompt
+            max_tokens: Maximum tokens to generate
+            
+        Returns:
+            Generated response
+        """
+        import asyncio
+        
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            self.generate_response,
+            prompt,
+            max_tokens
+        )
+        return response

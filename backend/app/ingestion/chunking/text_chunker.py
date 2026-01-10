@@ -5,8 +5,13 @@ from langchain.text_splitter import RecursiveCharacterTextSplitter
 
 def micro_chunk_text(text: str, chunk_size: int = 235, chunk_overlap: int = 30) -> List[Dict]:
 	"""
-	Splits text into micro-chunks of specified size to fit CLIP's 77-token limit.
+	Splits text into micro-chunks of specified size to fit CLIP's 77-token (235-char) limit.
 	Includes prev/next IDs for context stitching.
+
+	Usage in Hybrid Pipeline:
+	1. First, use semantic_chunk_text from semantic_chunker.py to split text by topic/meaning.
+	2. Then, for each semantic chunk, use micro_chunk_text to enforce the strict size limit for CLIP.
+	This ensures both semantic coherence and technical safety for embedding.
 	"""
 	splitter = RecursiveCharacterTextSplitter(
 		chunk_size=chunk_size,

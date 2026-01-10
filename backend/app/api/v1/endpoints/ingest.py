@@ -7,7 +7,7 @@ from typing import List, Dict, Any
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.responses import JSONResponse
 
-from app.ingestion.ingestion_service import IngestionService
+from app.ingestion.orchestrator import IngestionOrchestrator
 from app.ingestion.validators.file_validator import FileValidator
 from app.ingestion.metadata.extractor import MetadataExtractor
 from app.config import settings
@@ -15,7 +15,7 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-ingestion_service = IngestionService()
+ingestion_orchestrator = IngestionOrchestrator()
 metadata_extractor = MetadataExtractor()
 
 
@@ -56,8 +56,8 @@ async def ingest_file(
                 detail=f"File validation failed: {validator.errors}"
             )
 
-        # Process file
-        result = ingestion_service.process_file(
+        # Process file and store in vector database using orchestrator
+        result = ingestion_orchestrator.ingest_and_store(
             temp_path,
             chunking_strategy=chunking_strategy,
             chunk_size=chunk_size,
@@ -79,7 +79,7 @@ async def ingest_file(
         background_tasks.add_task(temp_path.unlink, missing_ok=True)
 
         if result.get('status') == 'success':
-            logger.info(f"Successfully ingested {file.filename}: {result.get('total_chunks', 0)} chunks")
+            logger.info(f"Successfully ingested {file.filename}: {result.get('stored_chunks', 0)} chunks stored in vector DB")
             return result
         else:
             raise HTTPException(
@@ -159,8 +159,8 @@ async def ingest_batch(
                 detail=f"No valid files to process. Invalid files: {invalid_files}"
             )
 
-        # Process batch
-        results = ingestion_service.process_batch(
+        # Process batch using orchestrator
+        results = ingestion_orchestrator.ingest_batch(
             valid_paths,
             chunking_strategy=chunking_strategy,
             chunk_size=chunk_size,

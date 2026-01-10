@@ -1,124 +1,154 @@
-import os
+"""
+Ingestion Orchestrator - Connects ingestion to vector storage
+"""
+import logging
 from pathlib import Path
-from app.ingestion.validators import file_validator
-from app.ingestion.processors.image_processor import ImageProcessor
-from app.ingestion.processors.audio_processor import AudioProcessor
-from app.ingestion.processors.pdf_processor import PDFProcessor
-from app.ingestion.chunking.text_chunker import micro_chunk_text
-from app.storage.chromadb.collections import get_pluto_main_collection
+from typing import List, Dict, Any
+import uuid
 
-def ingest_file(file_path: str):
-	"""
-	Orchestrates the ingestion pipeline: validate, process, chunk, embed, store.
-	Args:
-		file_path: Path to the file to ingest.
-	Returns:
-		List of inserted document IDs.
-	"""
-	file_path = Path(file_path)
-	# 1. Validate
-	if not file_validator.is_valid_file(file_path):
-		raise ValueError(f"File {file_path} failed validation.")
+from app.ingestion.ingestion_service import IngestionService
+from app.storage.vector_store import VectorStore
+from app.embeddings.manager import EmbeddingsManager
+from app.config import settings
 
-	ext = file_path.suffix.lower()
-	processor = None
-	if ext in ImageProcessor().supported_extensions:
-		processor = ImageProcessor()
-		processed = processor.extract_text(file_path)
-		# processed: list of dicts (visual/ocr)
-		text_chunks = []
-		for entry in processed:
-			# For OCR entry, chunk the OCR text
-			if entry['type'] == 'ocr':
-				chunks = micro_chunk_text(entry['ocr_text'])
-				for chunk in chunks:
-					text_chunks.append({
-						'embedding': entry['embedding'],
-						'text': chunk['chunk'],
-						'prev_chunk_id': chunk['prev_chunk_id'],
-						'next_chunk_id': chunk['next_chunk_id'],
-						'metadata': entry['metadata'],
-						'file_path': entry['file_path'],
-						'modality': 'image-ocr',
-						'ocr_confidence': entry['ocr_confidence']
-					})
-			else:
-				# Visual entry: no chunking, just store
-				text_chunks.append({
-					'embedding': entry['embedding'],
-					'text': entry['ocr_text'],
-					'prev_chunk_id': None,
-					'next_chunk_id': None,
-					'metadata': entry['metadata'],
-					'file_path': entry['file_path'],
-					'modality': 'image-visual',
-					'ocr_confidence': entry['ocr_confidence']
-				})
-	elif ext in AudioProcessor().supported_extensions:
-		processor = AudioProcessor()
-		processed = processor.extract_text(file_path)
-		# processed: list of dicts (segments)
-		text_chunks = []
-		for seg in processed:
-			chunks = micro_chunk_text(seg['text'])
-			for chunk in chunks:
-				text_chunks.append({
-					'embedding': seg['embedding'],
-					'text': chunk['chunk'],
-					'prev_chunk_id': chunk['prev_chunk_id'],
-					'next_chunk_id': chunk['next_chunk_id'],
-					'metadata': seg['metadata'],
-					'file_path': seg['file_path'],
-					'modality': 'audio',
-					'start': seg['start'],
-					'end': seg['end']
-				})
-	elif ext == '.pdf':
-		processor = PDFProcessor()
-		processed = processor.extract_text(file_path)
-		# processed: list of dicts (pages)
-		text_chunks = []
-		for page in processed:
-			chunks = micro_chunk_text(page['text'])
-			for chunk in chunks:
-				text_chunks.append({
-					'embedding': None,  # Embedding to be filled after chunking
-					'text': chunk['chunk'],
-					'prev_chunk_id': chunk['prev_chunk_id'],
-					'next_chunk_id': chunk['next_chunk_id'],
-					'metadata': page['metadata'],
-					'file_path': page['file_path'],
-					'modality': 'pdf',
-					'page_number': page['page_number']
-				})
-		# Embed each chunk
-		from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
-		embedder = MultimodalEmbedder()
-		for chunk in text_chunks:
-			chunk['embedding'] = embedder.embed(chunk['text'])
-	else:
-		raise ValueError(f"Unsupported file extension: {ext}")
+logger = logging.getLogger(__name__)
 
-	# 5. Store in ChromaDB
-	collection = get_pluto_main_collection()
-	ids = []
-	for i, chunk in enumerate(text_chunks):
-		doc_id = f"{file_path.stem}_{i}"
-		collection.add(
-			embeddings=[chunk['embedding']],
-			documents=[chunk['text']],
-			metadatas=[{
-				'file_path': chunk['file_path'],
-				'modality': chunk['modality'],
-				'metadata': chunk['metadata'],
-				'prev_chunk_id': chunk['prev_chunk_id'],
-				'next_chunk_id': chunk['next_chunk_id'],
-				'ocr_confidence': chunk.get('ocr_confidence'),
-				'start': chunk.get('start'),
-				'end': chunk.get('end'),
-				'page_number': chunk.get('page_number')
-			}],
-			ids=[doc_id]
-		)
-		ids.append(doc_id)
-	return ids
+
+class IngestionOrchestrator:
+    """Orchestrates end-to-end ingestion pipeline"""
+
+    def __init__(self):
+        self.ingestion_service = IngestionService()
+        self.vector_store = VectorStore()
+        self.embeddings_manager = EmbeddingsManager()
+        logger.info("IngestionOrchestrator initialized")
+
+    def ingest_and_store(self, file_path: Path, 
+                        chunking_strategy: str = "character",
+                        chunk_size: int = 1000,
+                        chunk_overlap: int = 200) -> Dict[str, Any]:
+        """
+        Complete ingestion pipeline: process file -> generate embeddings -> store
+        
+        Args:
+            file_path: Path to file to ingest
+            chunking_strategy: Chunking strategy
+            chunk_size: Chunk size
+            chunk_overlap: Chunk overlap
+            
+        Returns:
+            Ingestion result dictionary
+        """
+        try:
+            logger.info(f"Starting ingestion pipeline for: {file_path}")
+
+            # Step 1: Process file
+            processing_result = self.ingestion_service.process_file(
+                file_path,
+                chunking_strategy=chunking_strategy,
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap
+            )
+
+            if processing_result.get('status') != 'success':
+                return processing_result
+
+            # Step 2: Prepare chunks for storage
+            chunks = processing_result.get('chunks', [])
+            
+            if not chunks:
+                logger.warning(f"No chunks generated for {file_path}")
+                return {
+                    **processing_result,
+                    'vector_store_status': 'skipped',
+                    'stored_chunks': 0
+                }
+
+            # Step 3: Add embeddings and prepare for vector store
+            prepared_chunks = self._prepare_chunks_for_storage(
+                chunks,
+                file_path,
+                processing_result
+            )
+
+            # Step 4: Store in vector database
+            storage_result = self.vector_store.add_documents(prepared_chunks)
+
+            logger.info(f"Ingestion complete: {storage_result.get('count', 0)} chunks stored")
+
+            return {
+                **processing_result,
+                'vector_store_status': storage_result.get('status'),
+                'stored_chunks': storage_result.get('count', 0),
+                'collection': storage_result.get('collection')
+            }
+
+        except Exception as e:
+            logger.error(f"Ingestion pipeline failed for {file_path}: {e}")
+            return {
+                'file_path': str(file_path),
+                'status': 'failed',
+                'error': str(e)
+            }
+
+    def _prepare_chunks_for_storage(self, chunks: List[Dict], 
+                                   file_path: Path,
+                                   processing_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Prepare chunks with embeddings for vector storage"""
+        prepared = []
+
+        for i, chunk in enumerate(chunks):
+            # Generate unique ID
+            chunk_id = f"{file_path.stem}_{i}_{uuid.uuid4().hex[:8]}"
+
+            # Prepare chunk dictionary
+            prepared_chunk = {
+                'chunk_id': chunk_id,
+                'content': chunk.get('content', chunk.get('text', '')),
+                'source_file': str(file_path),
+                'modality': chunk.get('modality', 'text'),
+                'chunk_index': i,
+                'total_chunks': len(chunks),
+                'metadata': {
+                    'file_name': file_path.name,
+                    'file_size': processing_result.get('file_size', 0),
+                    'processor_type': processing_result.get('processor_type', 'unknown'),
+                    'chunking_strategy': processing_result.get('chunking_strategy', 'unknown'),
+                    **chunk.get('metadata', {})
+                }
+            }
+
+            # Add embedding if not already present
+            if 'embedding' not in chunk:
+                content = prepared_chunk['content']
+                if content:
+                    try:
+                        prepared_chunk['embedding'] = self.embeddings_manager.embed_text(content)
+                    except Exception as e:
+                        logger.error(f"Failed to embed chunk {i}: {e}")
+                        continue
+
+            prepared.append(prepared_chunk)
+
+        return prepared
+
+    def ingest_batch(self, file_paths: List[Path],
+                    chunking_strategy: str = "character",
+                    chunk_size: int = 1000,
+                    chunk_overlap: int = 200) -> List[Dict[str, Any]]:
+        """Ingest multiple files"""
+        results = []
+
+        for file_path in file_paths:
+            result = self.ingest_and_store(
+                file_path,
+                chunking_strategy,
+                chunk_size,
+                chunk_overlap
+            )
+            results.append(result)
+
+        successful = sum(1 for r in results if r.get('status') == 'success')
+        logger.info(f"Batch ingestion complete: {successful}/{len(results)} files successful")
+
+        return results

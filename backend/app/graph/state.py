@@ -1,47 +1,17 @@
-"""
-Graph state definition for LangGraph workflow
-"""
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel
+from typing import TypedDict, List, Dict, Annotated, Optional
+import operator
 
-
-class GraphState(BaseModel):
-    """State object for the multimodal RAG graph"""
-
-    # Input
-    query: str
-    user_id: Optional[str] = None
-
-    # Retrieval results
-    retrieved_evidence: List[Dict[str, Any]] = []
-    evidence_texts: List[str] = []
-    evidence_metadata: List[Dict[str, Any]] = []
-
-    # Evaluation results
-    relevance_scores: List[float] = []
-    sufficiency_assessment: Dict[str, Any] = {}
-    conflicts: List[Dict[str, Any]] = []
-    consistency_score: float = 1.0
-
-    # Reasoning results
-    generated_response: Optional[str] = None
-    confidence_score: float = 0.0
-    cited_sources: List[Dict[str, Any]] = []
-    reasoning_trace: List[str] = []
-
-    # Control flags
-    should_refuse: bool = False
-    needs_notification: bool = False
-    refusal_reason: Optional[str] = None
-
-    # Notification data
-    notification_type: Optional[str] = None  # "conflict", "uncertainty", "refusal"
-    notification_message: Optional[str] = None
+class GraphState(TypedDict, total=False):
+    query: str                       # User's original input
+    expanded_queries: List[str]      # Queries from Multi-Query Generator
+    retrieved_documents: List[Dict]  # Aggregated results from Chroma
+    final_response: str              # Final answer from Llama 3.1
+    confidence_score: float          # Score from confidence_scorer.py
+    is_hallucination: bool           # Result from hallucination/detector.py
+    cited_sources: List[Dict]        # Sources cited in response
+    evidence_sufficient: bool        # Whether evidence is sufficient
 
     # Metadata
-    processing_time: float = 0.0
-    model_used: Optional[str] = None
-    timestamp: Optional[str] = None
-
-    class Config:
-        arbitrary_types_allowed = True
+    processing_time: float
+    model_used: Optional[str]
+    timestamp: Optional[str]

@@ -130,3 +130,32 @@ class MultimodalRetrievalStrategy:
         # In practice, this would be more sophisticated
         logger.info(f"Modalities found: {modality_counts}")
         return results
+
+
+async def multimodal_retrieve(query: str, orchestrator) -> List[Dict[str, Any]]:
+    """
+    Perform multimodal retrieval for a query
+    
+    Args:
+        query: Query string
+        orchestrator: RetrievalOrchestrator instance
+        
+    Returns:
+        List of retrieved documents
+    """
+    import asyncio
+    
+    try:
+        # Run sync retrieve in thread pool
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            orchestrator.retrieve,
+            query
+        )
+        
+        return result.get('results', [])
+        
+    except Exception as e:
+        logger.error(f"Multimodal retrieve failed: {e}")
+        return []

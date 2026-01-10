@@ -45,27 +45,17 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
     try:
         logger.info(f"Processing query: {request.query[:50]}...")
 
-        # Initialize graph state
-        initial_state = GraphState(
-            query=request.query,
-            user_id=request.user_id
-        )
+        # Initialize graph state (dict for TypedDict)
+        initial_state = {"query": request.query}
 
-        # Run the graph
-        final_state = graph.invoke(initial_state)
+        # Run the async graph
+        final_state = await graph.ainvoke(initial_state)
 
-        # Extract response (handle either dict or GraphState-like object)
-        if isinstance(final_state, dict):
-            response = final_state.get("generated_response") or "No response generated"
-            confidence_score = final_state.get("confidence_score", 0.0)
-            cited_sources = final_state.get("cited_sources", []) or []
-            processing_time = final_state.get("processing_time", 0.0)
-        else:
-            # Assume Pydantic model / object
-            response = getattr(final_state, "generated_response", None) or "No response generated"
-            confidence_score = getattr(final_state, "confidence_score", 0.0)
-            cited_sources = getattr(final_state, "cited_sources", []) or []
-            processing_time = getattr(final_state, "processing_time", 0.0)
+        # Extract response from new workflow
+        response = final_state.get("final_response") or "No response generated"
+        confidence_score = final_state.get("confidence_score", 0.0)
+        cited_sources = final_state.get("cited_sources", []) or []
+        processing_time = final_state.get("processing_time", 0.0)
 
         logger.info(f"Query processed, confidence: {confidence_score:.2f}")
 

@@ -125,3 +125,35 @@ If yes, describe the conflict:"""
             score = int(scores[0])
             return max(1, min(10, score))  # Clamp to 1-10
         return 5  # Default neutral score
+
+
+async def evaluate_evidence(retrieved_documents: List[Dict[str, Any]]) -> float:
+    """
+    Evaluate confidence score for retrieved documents
+    
+    Args:
+        retrieved_documents: List of retrieved document dicts
+        
+    Returns:
+        Confidence score between 0 and 1
+    """
+    import asyncio
+    
+    if not retrieved_documents:
+        return 0.0
+    
+    try:
+        # Simple heuristic: average similarity scores
+        scores = [doc.get('score', 0.5) for doc in retrieved_documents]
+        avg_score = sum(scores) / len(scores) if scores else 0.0
+        
+        # Boost if we have multiple sources
+        if len(retrieved_documents) >= 3:
+            avg_score = min(1.0, avg_score * 1.1)
+        
+        logger.info(f"Evidence evaluation: {avg_score:.3f} from {len(retrieved_documents)} docs")
+        return avg_score
+        
+    except Exception as e:
+        logger.error(f"Evidence evaluation failed: {e}")
+        return 0.5  # Neutral score on error

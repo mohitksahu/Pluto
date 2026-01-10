@@ -7,11 +7,13 @@ from langgraph.graph import StateGraph
 from langgraph.constants import END
 from langchain_core.messages import HumanMessage, AIMessage
 
+
 from app.graph.state import GraphState
+from app.graph.nodes.query_analysis_node import QueryAnalysisNode
 from app.graph.nodes.retrieval_node import RetrievalNode
+from app.graph.nodes.evidence_evaluation_node import EvidenceEvaluationNode
 from app.graph.nodes.generation_node import GenerationNode
-# from app.graph.nodes.notification_node import NotificationNode
-from app.graph.nodes.refusal_node import RefusalNode
+# from app.graph.nodes.refusal_node import RefusalNode
 
 logger = logging.getLogger(__name__)
 
@@ -27,10 +29,11 @@ class GraphBuilder:
     def _initialize_nodes(self):
         """Initialize all graph nodes"""
         self.nodes = {
+            "query_analysis": QueryAnalysisNode(),
             "retrieval": RetrievalNode(),
-            "reasoning": GenerationNode(),
-            # "notification": NotificationNode(),
-            "refusal": RefusalNode()
+            "evidence_evaluation": EvidenceEvaluationNode(),
+            "generation": GenerationNode(),
+            # "refusal": RefusalNode(),
         }
 
     def build_graph(self):
@@ -42,14 +45,16 @@ class GraphBuilder:
         assert self.graph is not None, "StateGraph initialization failed"
 
         # Add nodes
+
+        # Add nodes (all use async .run method)
         for node_name, node_instance in self.nodes.items():
-            self.graph.add_node(node_name, node_instance.process)
+            self.graph.add_node(node_name, node_instance.run)
 
         # Define edges
         self._define_edges()
 
         # Set entry point
-        self.graph.set_entry_point("retrieval")
+        self.graph.set_entry_point("query_analysis")
 
         # Compile graph
         compiled_graph = self.graph.compile()
@@ -61,48 +66,29 @@ class GraphBuilder:
         """Define the edges between nodes"""
         if self.graph is None:
             raise RuntimeError("Graph not initialized; call build_graph() first")
-        # From retrieval node
+
+        # query_analysis -> retrieval
+        self.graph.add_edge("query_analysis", "retrieval")
+        # retrieval -> evidence_evaluation
+        self.graph.add_edge("retrieval", "evidence_evaluation")
+        # evidence_evaluation -> conditional: generation or refusal
         self.graph.add_conditional_edges(
-            "retrieval",
-            self._route_after_retrieval,
+            "evidence_evaluation",
+            self._route_after_evidence,
             {
-                "reasoning": "reasoning",
-                "refusal": "refusal"
+                "generation": "generation",
+                # "refusal": "refusal"
             }
         )
+        # generation -> end
+        self.graph.add_edge("generation", END)
 
-        # From reasoning node
-        self.graph.add_conditional_edges(
-            "reasoning",
-            self._route_after_reasoning,
-            {
-                # "notification": "notification",
-                "refusal": "refusal",
-                "end": END
-            }
-        )
 
-        # From notification node (degraded)
-        # self.graph.add_edge("notification", END)
-
-        # From refusal node
-        self.graph.add_edge("refusal", END)
-
-    def _route_after_retrieval(self, state: GraphState) -> str:
-        """Route decision after retrieval"""
-        if getattr(state, 'should_refuse', False):
-            return "refusal"
-        else:
-            return "reasoning"
-
-    def _route_after_reasoning(self, state: GraphState) -> str:
-        """Route decision after reasoning (notification degraded)"""
-        # if getattr(state, 'needs_notification', False):
-        #     return "notification"
-        if getattr(state, 'should_refuse', False):
-            return "refusal"
-        else:
-            return "end"
+    def _route_after_evidence(self, state: GraphState) -> str:
+        """Route after evidence evaluation: generation or refusal (if evidence insufficient)"""
+        if not state.get('evidence_sufficient', True):
+            return "refusal"  # If you implement a refusal node
+        return "generation"
 
     def get_graph_visualization(self) -> str:
         """Get a text representation of the graph structure"""
