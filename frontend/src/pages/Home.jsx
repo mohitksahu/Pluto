@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import PillNav from "../components/common/PillNav";
+import ThemeToggle from "../components/common/ThemeToggle";
 import "../styles/Home.css";
 
 export default function Home() {
@@ -31,14 +33,20 @@ export default function Home() {
 
   return (
     <div className="pluto-page">
+      <ThemeToggle />
       {/* NAVBAR */}
-      <header className="pluto-navbar">
-        <div className="pluto-logo">PLUTO</div>
-        <div className="nav-buttons">
-          <button className="nav-btn login-btn">Login</button>
-          <button className="nav-btn signup-btn">Signup</button>
-        </div>
-      </header>
+      <PillNav
+        logo=""
+        logoAlt="PLUTO Logo"
+        items={[
+          { label: 'Login', href: '/login' },
+          { label: 'Signup', href: '/signup' },
+          { label: 'About', href: '/about' }
+        ]}
+        activeHref="/"
+        className="custom-nav"
+        ease="power2.easeOut"
+      />
 
       {/* HERO */}
       <section className="pluto-hero fade-in" ref={addToRefs}>
