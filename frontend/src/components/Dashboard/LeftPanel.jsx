@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload }) {
+export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, isLoading }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -115,34 +115,61 @@ export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload }) {
 
       {/* Sources List */}
       <div className="flex-1 overflow-y-auto px-4 space-y-2">
-        {sources.map((source) => (
-          <div
-            key={source.id}
-            className="group p-3 rounded-xl bg-dark-surface/50 hover:bg-dark-surface border border-dark-border hover:border-dark-text-muted/20 cursor-pointer transition-all duration-200 hover:shadow-lg"
-          >
-            <div className="flex items-start gap-3">
-              {getFileIcon(source.type)}
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-white font-medium truncate leading-tight">
-                  {source.name}
-                </p>
-                <p className="text-xs text-dark-text-muted mt-1">
-                  {source.timestamp}
-                </p>
+        {isLoading ? (
+          /* Loading Skeleton */
+          <>
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="p-3 rounded-xl bg-dark-surface/50 border border-dark-border"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-5 h-5 bg-dark-border rounded animate-pulse-slow flex-shrink-0"></div>
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 bg-dark-border rounded animate-pulse-slow w-3/4"></div>
+                    <div className="h-3 bg-dark-border rounded animate-pulse-slow w-1/2"></div>
+                  </div>
+                </div>
               </div>
+            ))}
+          </>
+        ) : sources.length === 0 ? (
+          /* Empty State */
+          <div className="flex items-center justify-center py-12">
+            <div className="text-center max-w-xs px-4">
+              <div className="mb-4 flex justify-center">
+                <svg className="w-12 h-12 text-dark-text-muted opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <p className="text-sm text-dark-text-muted leading-relaxed">
+                No sources added yet. Uploaded documents will appear here.
+              </p>
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Bottom CTA */}
-      <div className="p-4 border-t border-dark-border">
-        <button className="w-full py-2.5 px-4 rounded-xl bg-dark-surface hover:bg-dark-surface-glass border border-dark-border hover:border-pluto-purple/30 text-dark-text text-sm font-medium transition-all duration-200 flex items-center justify-center gap-2 group">
-          <svg className="w-4 h-4 text-pluto-purple" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          New Notebook
-        </button>
+        ) : (
+          /* Source Cards with Data */
+          sources.map((source) => (
+            <div
+              key={source.id}
+              className="group p-3 rounded-xl bg-dark-surface/50 hover:bg-dark-surface border border-dark-border hover:border-dark-text-muted/20 cursor-pointer transition-all duration-200 hover:shadow-lg"
+            >
+              <div className="flex items-start gap-3">
+                {getFileIcon(source.type)}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-white font-medium truncate leading-tight">
+                    {source.name}
+                  </p>
+                  {source.timestamp && (
+                    <p className="text-xs text-dark-text-muted mt-1">
+                      {source.timestamp}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </aside>
   );
