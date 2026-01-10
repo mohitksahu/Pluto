@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, onRemoveSource, isLoading }) {
+export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, onRemoveSource, isLoading, width = 260 }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -61,7 +61,7 @@ export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, onR
   }
 
   return (
-    <aside className="w-260 flex-shrink-0 border-r border-[var(--card-border,#1f1f2e)] flex flex-col">
+    <aside className="flex-shrink-0 border-r border-[var(--card-border,#1f1f2e)] flex flex-col" style={{ width: `${width}px` }}>
       {/* Panel Header */}
       <div className="flex items-center justify-between px-6 py-4">
         <h2 className="text-base font-medium text-white">Sources</h2>
