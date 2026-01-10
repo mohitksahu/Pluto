@@ -40,8 +40,9 @@
 }
 
 .about-section h2 {
-  font-size: 32px;
+  font-size: 42px;
   margin-bottom: 16px;
+  font-weight: 700;
 }
 
 .about-text {
@@ -291,6 +292,11 @@
   line-height: 1.8;
 }
 
+.philosophy-strong {
+  font-weight: 700;
+  margin-right: 8px;
+}
+
 .philosophy-text br {
   margin-bottom: 8px;
 }
@@ -318,10 +324,14 @@
   }
 
   .about-section h2 {
-    font-size: 28px;
+    font-size: 36px;
   }
 
   .philosophy-text {
+    font-size: 18px !important;
+  }
+
+  .philosophy-strong {
     font-size: 18px !important;
   }
 }

@@ -1,4 +1,6 @@
+import { Link } from "react-router-dom";
 import ThemeToggle from "../components/common/ThemeToggle";
+import SplashCursor from "../components/SplashCursor";
 import "../styles/Home.css";
 import "../styles/components/about.css";
 
@@ -206,11 +208,11 @@ const About = () => {
         <h2>Our Philosophy</h2>
         <div className="philosophy-content">
           <p className="about-text philosophy-text">
-            <strong>Truth over Confidence:</strong> We'd rather be right than convincing.<br />
-            <strong>Transparency over Magic:</strong> Show your work, explain your reasoning.<br />
-            <strong>Evidence over Authority:</strong> Sources matter more than credentials.<br />
-            <strong>Uncertainty over Certainty:</strong> Know what you don't know.<br />
-            <strong>Collaboration over Competition:</strong> Knowledge grows when shared.
+            <strong className="philosophy-strong">Truth over Confidence:</strong> We'd rather be right than convincing.<br />
+            <strong className="philosophy-strong">Transparency over Magic:</strong> Show your work, explain your reasoning.<br />
+            <strong className="philosophy-strong">Evidence over Authority:</strong> Sources matter more than credentials.<br />
+            <strong className="philosophy-strong">Uncertainty over Certainty:</strong> Know what you don't know.<br />
+            <strong className="philosophy-strong">Collaboration over Competition:</strong> Knowledge grows when shared.
           </p>
         </div>
       </section>
@@ -222,6 +224,7 @@ const About = () => {
           but augmented intelligence that knows its limitations and works within them.
         </p>
       </section>
+      <SplashCursor />
     </div>
   );
 };
