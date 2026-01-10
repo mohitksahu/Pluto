@@ -16,7 +16,6 @@ class LlamaClient:
     def __init__(self):
         self.model = None
         self.model_path = None
-        self._load_model()
 
     def _load_model(self):
         """Load LLaMA model"""
@@ -41,6 +40,9 @@ class LlamaClient:
     def generate_response(self, prompt: str, max_tokens: Optional[int] = None) -> str:
         """Generate response from prompt"""
         try:
+            if self.model is None:
+                self._load_model()
+
             if max_tokens is None:
                 max_tokens = settings.max_tokens
 
@@ -73,9 +75,13 @@ Answer:"""
 
     def evaluate_evidence(self, question: str, evidence: List[str]) -> Dict[str, Any]:
         """Evaluate evidence quality and sufficiency"""
-        evidence_text = "\n".join(evidence)
+        try:
+            if self.model is None:
+                self._load_model()
 
-        prompt = f"""Evaluate the following evidence for answering this question: {question}
+            evidence_text = "\n".join(evidence)
+
+            prompt = f"""Evaluate the following evidence for answering this question: {question}
 
 Evidence:
 {evidence_text}
@@ -87,10 +93,13 @@ Assessment:
 
 Provide your assessment:"""
 
-        assessment = self.generate_response(prompt)
+            assessment = self.generate_response(prompt)
 
-        return {
-            "assessment": assessment,
-            "evidence_count": len(evidence),
-            "question": question
-        }
+            return {
+                "assessment": assessment,
+                "evidence_count": len(evidence),
+                "question": question
+            }
+        except Exception as e:
+            logger.error(f"Failed to evaluate evidence: {e}")
+            raise

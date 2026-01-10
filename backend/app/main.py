@@ -2,8 +2,13 @@
 Main FastAPI application for the Multimodal RAG System
 """
 import logging
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+
+from rich.console import Console
+from rich.logging import RichHandler
+from rich.table import Table
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +16,9 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
 from app.config import settings
+
+# Create Rich console for better output
+console = Console()
 
 # Module-level logger (will be fully configured in lifespan)
 logger = logging.getLogger(__name__)
@@ -24,25 +32,65 @@ async def lifespan(app: FastAPI):
     settings.ensure_directories()
 
     # Configure logging after directories are created
-    logging.basicConfig(
-        level=getattr(logging, settings.log_level),
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.FileHandler(settings.log_file_path),
-            logging.StreamHandler()
-        ]
-    )
+    logger = logging.getLogger()
+    logger.setLevel(getattr(logging, settings.log_level))
 
-    logger.info("Starting Multimodal RAG System...")
-    # Startup tasks
-    logger.info(f"Application version: {settings.app_version}")
+    # Remove any existing handlers
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+
+    # Rich handler for console with beautiful formatting
+    rich_handler = RichHandler(
+        console=console,
+        show_time=True,
+        show_level=True,
+        show_path=False,  # Don't show file path to keep it clean
+        rich_tracebacks=True,  # Beautiful tracebacks
+        tracebacks_show_locals=True
+    )
+    rich_handler.setLevel(getattr(logging, settings.log_level))
+
+    # File handler with plain text
+    file_handler = logging.FileHandler(settings.log_file_path)
+    file_handler.setLevel(getattr(logging, settings.log_level))
+    file_formatter = logging.Formatter(
+        '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
+    file_handler.setFormatter(file_formatter)
+
+    # Add handlers
+    logger.addHandler(rich_handler)
+    logger.addHandler(file_handler)
+
+    # Startup banner
+    console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n", style="bold")
+
+    # Create startup info table
+    table = Table(title="System Configuration")
+    table.add_column("Component", style="cyan", no_wrap=True)
+    table.add_column("Status/Value", style="magenta")
+
+    table.add_row("Version", settings.app_version)
+    table.add_row("Debug Mode", str(settings.debug))
+    table.add_row("ChromaDB Path", str(settings.chromadb_dir))
+    table.add_row("Models Path", str(settings.models_dir))
+    table.add_row("Log Level", settings.log_level)
+
+    console.print(table)
+    console.print()
+
+    logger.info("Application version: {settings.app_version}")
     logger.info(f"Debug mode: {settings.debug}")
-    logger.info(f"ChromaDB path: {settings.chromadb_path}")
-    logger.info(f"Models path: {settings.model_download_path}")
+    logger.info(f"ChromaDB path: {settings.chromadb_dir}")
+    logger.info(f"Models path: {settings.models_dir}")
+
+    console.print("[green]✓ Application startup complete![/green]\n")
 
     yield
 
     # Shutdown tasks
+    console.print("\n[yellow]⏹️  Shutting down Multimodal RAG System...[/yellow]")
     logger.info("Shutting down Multimodal RAG System...")
 
 
@@ -78,10 +126,26 @@ async def health_check():
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """Global exception handler"""
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)
+    # Log with rich traceback
+    logger.error(
+        f"Unhandled exception in {request.method} {request.url.path}: {exc}",
+        exc_info=True,
+        extra={
+            'request_method': request.method,
+            'request_url': str(request.url),
+            'client_ip': request.client.host if request.client else None
+        }
+    )
+
+    # Show error in console with rich
+    console.print(f"\n[red]❌ Error in {request.method} {request.url.path}: {exc}[/red]")
+
     return JSONResponse(
         status_code=500,
-        content={"detail": "Internal server error"}
+        content={
+            "detail": "Internal server error",
+            "request_id": getattr(request.state, 'request_id', None)
+        }
     )
 
 

@@ -3,7 +3,8 @@ LangGraph builder for multimodal RAG workflow
 """
 import logging
 from typing import Dict, Any, List, Optional
-from langgraph.graph import StateGraph, END
+from langgraph.graph import StateGraph
+from langgraph.constants import END
 from langchain_core.messages import HumanMessage, AIMessage
 
 from app.graph.state import GraphState

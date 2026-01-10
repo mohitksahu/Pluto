@@ -22,9 +22,9 @@ class ChromaDBClient:
     def _initialize_client(self):
         """Initialize ChromaDB client"""
         try:
-            logger.info(f"Initializing ChromaDB client at: {settings.chromadb_path}")
+            logger.info(f"Initializing ChromaDB client at: {settings.chromadb_dir}")
             self.client = chromadb.PersistentClient(
-                path=settings.chromadb_path,
+                path=str(settings.chromadb_dir),
                 settings=Settings(anonymized_telemetry=False)
             )
             self.collection = self.client.get_or_create_collection(

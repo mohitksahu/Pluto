@@ -75,15 +75,17 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+        protected_namespaces = ()
 
     @property
     def base_dir(self) -> Path:
-        """Get the base directory of the application"""
+        """Get the base directory of the application (project root)"""
+        # From config.py -> app -> backend -> Pluto (root)
         return Path(__file__).parent.parent.parent
 
     @property
     def data_dir(self) -> Path:
-        """Get the data directory"""
+        """Get the data directory (relative to project root)"""
         return self.base_dir / "data"
 
     @property
@@ -99,7 +101,7 @@ class Settings(BaseSettings):
     @property
     def chromadb_dir(self) -> Path:
         """Get the ChromaDB directory"""
-        return Path(self.chromadb_path)
+        return self.vectorstore_dir / "chromadb"
 
     @property
     def uploads_dir(self) -> Path:

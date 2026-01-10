@@ -27,8 +27,8 @@ class CLIPEmbedder:
         """Load CLIP model and processor"""
         try:
             logger.info(f"Loading CLIP model: {self.model_name}")
-            self.model = CLIPModel.from_pretrained(self.model_name).to(self.device)
-            self.processor = CLIPProcessor.from_pretrained(self.model_name)
+            self.model = CLIPModel.from_pretrained(self.model_name, local_files_only=True).to(self.device)
+            self.processor = CLIPProcessor.from_pretrained(self.model_name, local_files_only=True)
             logger.info("CLIP model loaded successfully")
         except Exception as e:
             logger.error(f"Failed to load CLIP model: {e}")
