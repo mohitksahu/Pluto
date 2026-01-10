@@ -1,0 +1,254 @@
+"""
+Ingestion API endpoints
+"""
+import logging
+from pathlib import Path
+from typing import List, Dict, Any
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi.responses import JSONResponse
+
+from app.ingestion.ingestion_service import IngestionService
+from app.ingestion.validators.base_validator import FileValidator, BatchValidator
+from app.ingestion.metadata.extractor import MetadataExtractor
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+ingestion_service = IngestionService()
+metadata_extractor = MetadataExtractor()
+
+
+@router.post("/file", response_model=Dict[str, Any])
+async def ingest_file(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
+    chunk_size: int = Form(1000, description="Size of each chunk"),
+    chunk_overlap: int = Form(200, description="Overlap between chunks")
+) -> Dict[str, Any]:
+    """
+    Ingest a single file for processing
+
+    - **file**: File to ingest (PDF, image, audio, or text)
+    - **chunking_strategy**: How to split the content into chunks
+    - **chunk_size**: Maximum size of each chunk
+    - **chunk_overlap**: Overlap between consecutive chunks
+    """
+    try:
+        logger.info(f"Ingesting file: {file.filename}")
+
+        # Save uploaded file temporarily
+        temp_path = settings.UPLOADS_DIR / file.filename
+        settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+        with open(temp_path, "wb") as buffer:
+            content = await file.read()
+            buffer.write(content)
+
+        # Validate file
+        validator = FileValidator()
+        if not validator.validate(temp_path):
+            # Clean up temp file
+            temp_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=400,
+                detail=f"File validation failed: {validator.errors}"
+            )
+
+        # Process file
+        result = ingestion_service.process_file(
+            temp_path,
+            chunking_strategy=chunking_strategy,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap
+        )
+
+        # Add metadata
+        file_metadata = metadata_extractor.extract_file_metadata(temp_path)
+        processing_metadata = metadata_extractor.extract_processing_metadata(result)
+        combined_metadata = metadata_extractor.combine_metadata(file_metadata, processing_metadata)
+
+        result['metadata'] = combined_metadata
+
+        # Schedule cleanup of temp file
+        background_tasks.add_task(temp_path.unlink, missing_ok=True)
+
+        if result.get('status') == 'success':
+            logger.info(f"Successfully ingested {file.filename}: {result.get('total_chunks', 0)} chunks")
+            return result
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Processing failed: {result.get('error', 'Unknown error')}"
+            )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to ingest file {file.filename}: {e}")
+        raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+
+
+@router.post("/batch", response_model=List[Dict[str, Any]])
+async def ingest_batch(
+    background_tasks: BackgroundTasks,
+    files: List[UploadFile] = File(...),
+    chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
+    chunk_size: int = Form(1000, description="Size of each chunk"),
+    chunk_overlap: int = Form(200, description="Overlap between chunks")
+) -> List[Dict[str, Any]]:
+    """
+    Ingest multiple files for batch processing
+
+    - **files**: List of files to ingest
+    - **chunking_strategy**: How to split the content into chunks
+    - **chunk_size**: Maximum size of each chunk
+    - **chunk_overlap**: Overlap between consecutive chunks
+    """
+    try:
+        logger.info(f"Ingesting batch of {len(files)} files")
+
+        if len(files) == 0:
+            raise HTTPException(status_code=400, detail="No files provided")
+
+        # Validate batch
+        batch_validator = BatchValidator()
+        if not batch_validator.validate([]):  # We'll validate individual files below
+            raise HTTPException(
+                status_code=400,
+                detail=f"Batch validation failed: {batch_validator.errors}"
+            )
+
+        # Save uploaded files temporarily
+        temp_paths = []
+        for file in files:
+            temp_path = settings.UPLOADS_DIR / file.filename
+            settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+            with open(temp_path, "wb") as buffer:
+                content = await file.read()
+                buffer.write(content)
+
+            temp_paths.append(temp_path)
+
+        # Validate individual files
+        file_validator = FileValidator()
+        valid_paths = []
+        invalid_files = []
+
+        for temp_path in temp_paths:
+            if file_validator.validate(temp_path):
+                valid_paths.append(temp_path)
+            else:
+                invalid_files.append({
+                    'file_name': temp_path.name,
+                    'errors': file_validator.errors
+                })
+
+        if not valid_paths:
+            # Clean up temp files
+            for temp_path in temp_paths:
+                temp_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=400,
+                detail=f"No valid files to process. Invalid files: {invalid_files}"
+            )
+
+        # Process batch
+        results = ingestion_service.process_batch(
+            valid_paths,
+            chunking_strategy=chunking_strategy,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap
+        )
+
+        # Add metadata to each result
+        for result in results:
+            if result.get('status') == 'success':
+                file_path = Path(result['file_path'])
+                file_metadata = metadata_extractor.extract_file_metadata(file_path)
+                processing_metadata = metadata_extractor.extract_processing_metadata(result)
+                combined_metadata = metadata_extractor.combine_metadata(file_metadata, processing_metadata)
+                result['metadata'] = combined_metadata
+
+        # Schedule cleanup of temp files
+        for temp_path in temp_paths:
+            background_tasks.add_task(temp_path.unlink, missing_ok=True)
+
+        successful = sum(1 for r in results if r.get('status') == 'success')
+        logger.info(f"Batch ingestion completed: {successful}/{len(results)} files successful")
+
+        return results
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to ingest batch: {e}")
+        raise HTTPException(status_code=500, detail=f"Batch ingestion failed: {str(e)}")
+
+
+@router.post("/validate", response_model=Dict[str, Any])
+async def validate_files(
+    files: List[UploadFile] = File(...)
+) -> Dict[str, Any]:
+    """
+    Validate files without processing them
+
+    - **files**: List of files to validate
+    """
+    try:
+        logger.info(f"Validating {len(files)} files")
+
+        # Save uploaded files temporarily
+        temp_paths = []
+        for file in files:
+            temp_path = settings.UPLOADS_DIR / f"validate_{file.filename}"
+            settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+            with open(temp_path, "wb") as buffer:
+                content = await file.read()
+                buffer.write(content)
+
+            temp_paths.append(temp_path)
+
+        # Validate files
+        validation_results = ingestion_service.validate_files(temp_paths)
+
+        # Get detailed summaries
+        summaries = []
+        for temp_path in temp_paths:
+            summary = ingestion_service.get_file_summary(temp_path)
+            summaries.append(summary)
+
+        # Clean up temp files
+        for temp_path in temp_paths:
+            temp_path.unlink(missing_ok=True)
+
+        result = {
+            'validation': validation_results,
+            'summaries': summaries,
+            'total_files': len(files)
+        }
+
+        logger.info(f"Validation completed: {validation_results['total_valid']}/{len(files)} files valid")
+        return result
+
+    except Exception as e:
+        logger.error(f"Failed to validate files: {e}")
+        raise HTTPException(status_code=500, detail=f"Validation failed: {str(e)}")
+
+
+@router.get("/supported-formats", response_model=Dict[str, List[str]])
+async def get_supported_formats() -> Dict[str, List[str]]:
+    """
+    Get list of supported file formats for ingestion
+    """
+    return {
+        "supported_formats": [
+            "pdf", "txt", "md", "csv", "json", "xml", "html",
+            "jpg", "jpeg", "png", "bmp", "tiff", "tif",
+            "mp3", "wav", "flac", "m4a", "aac", "ogg"
+        ],
+        "chunking_strategies": ["character", "sentence", "page"]
+    }

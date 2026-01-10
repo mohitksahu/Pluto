@@ -1,0 +1,232 @@
+"""
+Ingestion service for processing various document types
+"""
+import logging
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from app.ingestion.processors.pdf_processor import PDFProcessor
+from app.ingestion.processors.image_processor import ImageProcessor
+from app.ingestion.processors.audio_processor import AudioProcessor
+from app.ingestion.processors.text_processor import TextProcessor
+from app.ingestion.chunking.chunker import get_chunker, Chunk
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+class IngestionService:
+    """Service for ingesting and processing documents"""
+
+    def __init__(self):
+        self.processors = {
+            'pdf': PDFProcessor(),
+            'image': ImageProcessor(),
+            'audio': AudioProcessor(),
+            'text': TextProcessor()
+        }
+
+    def get_processor(self, file_path: Path):
+        """Get the appropriate processor for a file"""
+        for processor in self.processors.values():
+            if processor.can_process(file_path):
+                return processor
+        return None
+
+    def process_file(self, file_path: Path, chunking_strategy: str = "character",
+                    chunk_size: int = 1000, chunk_overlap: int = 200) -> Dict[str, Any]:
+        """
+        Process a single file and return chunks
+
+        Args:
+            file_path: Path to the file to process
+            chunking_strategy: Strategy for chunking ("character", "sentence", "page")
+            chunk_size: Size of each chunk
+            chunk_overlap: Overlap between chunks
+
+        Returns:
+            Dictionary containing processing results and chunks
+        """
+        try:
+            logger.info(f"Processing file: {file_path}")
+
+            # Get appropriate processor
+            processor = self.get_processor(file_path)
+            if not processor:
+                raise ValueError(f"No processor available for file type: {file_path.suffix}")
+
+            # Extract content
+            extraction_result = processor.extract_text(file_path)
+
+            # Get chunker
+            chunker = get_chunker(chunking_strategy, chunk_size=chunk_size, overlap=chunk_overlap)
+
+            # Create chunks
+            chunks = chunker.chunk_text(
+                extraction_result['content'],
+                metadata={
+                    'source_file': str(file_path),
+                    'modality': extraction_result.get('modality', 'text'),
+                    'source_type': extraction_result.get('source_type', 'unknown'),
+                    'extraction_metadata': extraction_result.get('metadata', {}),
+                    'total_chars': extraction_result.get('total_chars', 0)
+                }
+            )
+
+            result = {
+                'file_path': str(file_path),
+                'file_name': file_path.name,
+                'file_size': file_path.stat().st_size,
+                'processor_type': type(processor).__name__,
+                'extraction_result': extraction_result,
+                'chunks': [self._chunk_to_dict(chunk) for chunk in chunks],
+                'total_chunks': len(chunks),
+                'chunking_strategy': chunking_strategy,
+                'chunk_size': chunk_size,
+                'chunk_overlap': chunk_overlap,
+                'status': 'success'
+            }
+
+            logger.info(f"Successfully processed {file_path.name}: {len(chunks)} chunks created")
+            return result
+
+        except Exception as e:
+            logger.error(f"Failed to process file {file_path}: {e}")
+            return {
+                'file_path': str(file_path),
+                'file_name': file_path.name,
+                'error': str(e),
+                'status': 'failed'
+            }
+
+    def process_batch(self, file_paths: List[Path], chunking_strategy: str = "character",
+                     chunk_size: int = 1000, chunk_overlap: int = 200,
+                     max_workers: int = 4) -> List[Dict[str, Any]]:
+        """
+        Process multiple files in parallel
+
+        Args:
+            file_paths: List of file paths to process
+            chunking_strategy: Strategy for chunking
+            chunk_size: Size of each chunk
+            chunk_overlap: Overlap between chunks
+            max_workers: Maximum number of parallel workers
+
+        Returns:
+            List of processing results
+        """
+        logger.info(f"Processing batch of {len(file_paths)} files")
+
+        results = []
+
+        # Process files in parallel
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            # Submit all tasks
+            future_to_path = {
+                executor.submit(self.process_file, file_path, chunking_strategy,
+                              chunk_size, chunk_overlap): file_path
+                for file_path in file_paths
+            }
+
+            # Collect results as they complete
+            for future in as_completed(future_to_path):
+                file_path = future_to_path[future]
+                try:
+                    result = future.result()
+                    results.append(result)
+                except Exception as e:
+                    logger.error(f"Batch processing failed for {file_path}: {e}")
+                    results.append({
+                        'file_path': str(file_path),
+                        'file_name': file_path.name,
+                        'error': str(e),
+                        'status': 'failed'
+                    })
+
+        # Sort results by original order
+        results.sort(key=lambda x: file_paths.index(Path(x['file_path'])))
+
+        successful = sum(1 for r in results if r.get('status') == 'success')
+        logger.info(f"Batch processing completed: {successful}/{len(results)} files successful")
+
+        return results
+
+    def get_file_summary(self, file_path: Path) -> Dict[str, Any]:
+        """
+        Get summary information about a file without full processing
+
+        Args:
+            file_path: Path to the file
+
+        Returns:
+            Summary dictionary
+        """
+        try:
+            processor = self.get_processor(file_path)
+            if processor:
+                return processor.get_summary(file_path)
+            else:
+                return {
+                    'file_name': file_path.name,
+                    'file_size': file_path.stat().st_size,
+                    'can_process': False,
+                    'error': 'Unsupported file type'
+                }
+        except Exception as e:
+            logger.error(f"Failed to get summary for {file_path}: {e}")
+            return {
+                'file_name': file_path.name,
+                'file_size': file_path.stat().st_size,
+                'can_process': False,
+                'error': str(e)
+            }
+
+    def validate_files(self, file_paths: List[Path]) -> Dict[str, Any]:
+        """
+        Validate a list of files for processing
+
+        Args:
+            file_paths: List of file paths to validate
+
+        Returns:
+            Validation results
+        """
+        valid_files = []
+        invalid_files = []
+
+        for file_path in file_paths:
+            if file_path.exists():
+                processor = self.get_processor(file_path)
+                if processor:
+                    valid_files.append(str(file_path))
+                else:
+                    invalid_files.append({
+                        'file_path': str(file_path),
+                        'error': 'Unsupported file type'
+                    })
+            else:
+                invalid_files.append({
+                    'file_path': str(file_path),
+                    'error': 'File does not exist'
+                })
+
+        return {
+            'valid_files': valid_files,
+            'invalid_files': invalid_files,
+            'total_valid': len(valid_files),
+            'total_invalid': len(invalid_files)
+        }
+
+    def _chunk_to_dict(self, chunk: Chunk) -> Dict[str, Any]:
+        """Convert Chunk object to dictionary"""
+        return {
+            'content': chunk.content,
+            'chunk_id': chunk.chunk_id,
+            'source_file': chunk.source_file,
+            'modality': chunk.modality,
+            'source_type': chunk.source_type,
+            'start_pos': chunk.start_pos,
+            'end_pos': chunk.end_pos,
+            'metadata': chunk.metadata or {}
+        }
