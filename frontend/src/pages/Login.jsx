@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import GradientText from '../components/GradientText';
 import "../styles/components/Login.css";
 
 export default function Login() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    console.log('Login attempt:', { email, password });
     // TODO: Implement actual login logic
   };
 
   const handleGoogleLogin = () => {
-    console.log('Google login clicked');
     // TODO: Implement Google OAuth
   };
 
@@ -54,7 +54,7 @@ export default function Login() {
         </form>
 
         {/* Sign Up Button */}
-        <button type="button" className="signup-btn" onClick={() => console.log('Sign up clicked')}>
+        <button type="button" className="signup-btn" onClick={() => navigate('/signup')}>
           Create Account
         </button>
 
