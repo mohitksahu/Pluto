@@ -40,6 +40,15 @@
   justify-content: center;
   padding: 20px;
   font-family: Inter, system-ui, sans-serif;
+  color: var(--text-color);
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    padding: 10px;
+    align-items: flex-start;
+    padding-top: 40px;
+  }
 }
 
 .login-card {
@@ -50,6 +59,14 @@
   width: 100%;
   max-width: 400px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08);
+  }
 }
 
 /* Header */
@@ -64,14 +81,27 @@
   margin: 0;
 }
 
+@media (max-width: 480px) {
+  .login-header h1 {
+    font-size: 2rem;
+  }
+}
+
 .login-header h1 span {
-  color: #4f46e5;
+  /* Remove purple color since GradientText handles the styling */
 }
 
 .login-tagline {
   margin-top: 8px;
-  color: #4f46e5;
+  color: var(--secondary-text);
   font-weight: 500;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 480px) {
+  .login-tagline {
+    font-size: 0.9rem;
+  }
 }
 
 /* Form */
@@ -97,6 +127,13 @@
   color: var(--text-color);
 }
 
+@media (max-width: 480px) {
+  .login-form input {
+    padding: 10px 12px;
+    font-size: 0.9rem;
+  }
+}
+
 .login-form input:focus {
   border-color: #6366f1;
 }
@@ -110,8 +147,16 @@
   cursor: pointer;
   font-size: 1rem;
   font-weight: 500;
-  color: white;
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: var(--button-text);
+  background: var(--button-bg);
+}
+
+@media (max-width: 480px) {
+  .login-btn {
+    margin-top: 24px;
+    padding: 12px;
+    font-size: 0.95rem;
+  }
 }
 
 /* Sign Up Button */
@@ -119,18 +164,25 @@
   margin-top: 16px;
   padding: 14px;
   border-radius: 12px;
-  border: 2px solid #6366f1;
+  border: 2px solid var(--signup-border);
   cursor: pointer;
   font-size: 1rem;
   font-weight: 500;
-  color: #6366f1;
+  color: var(--signup-color);
   background: transparent;
   width: 100%;
 }
 
+@media (max-width: 480px) {
+  .signup-btn {
+    padding: 12px;
+    font-size: 0.95rem;
+  }
+}
+
 .signup-btn:hover {
-  background: #6366f1;
-  color: white;
+  background: var(--signup-border);
+  color: var(--button-text);
 }
 
 /* Divider */
@@ -174,6 +226,13 @@
   color: var(--text-color);
 }
 
+@media (max-width: 480px) {
+  .oauth-btn {
+    padding: 10px;
+    font-size: 0.9rem;
+  }
+}
+
 .google {
   color: #4285f4;
   border-color: #dadce0;
@@ -189,7 +248,7 @@
 
 .github {
   color: #24292f;
-  border-color: #d1d5db;
+  border-color: var(--card-border);
 }
 
 .github::before {
@@ -206,8 +265,15 @@
   color: var(--footer-color);
 }
 
+@media (max-width: 480px) {
+  .login-footer {
+    margin-top: 24px;
+    font-size: 0.85rem;
+  }
+}
+
 .login-footer span {
-  color: #4f46e5;
+  color: var(--signup-color);
   cursor: pointer;
   font-weight: 500;
 }
