@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import Home from './pages/Home';
+import Dashboard from './pages/Dashboard';
 import Query from './pages/Query';
 import Ingest from './pages/Ingest';
 import Results from './pages/Results';
@@ -15,6 +16,7 @@ function App() {
         <div className="min-h-screen w-full overflow-x-hidden">
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="/query" element={<Query />} />

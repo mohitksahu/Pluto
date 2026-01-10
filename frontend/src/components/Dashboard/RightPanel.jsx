@@ -1,0 +1,140 @@
+export default function RightPanel({ isOpen, onToggle, evidenceData }) {
+  if (!isOpen) {
+    return (
+      <div className="w-16 flex-shrink-0 border-l border-dark-border dark:border-dark-border">
+        <button
+          onClick={onToggle}
+          className="w-full h-12 flex items-center justify-center hover:bg-dark-surface transition-all duration-200 mt-4"
+          aria-label="Open evidence panel"
+        >
+          <svg className="w-5 h-5 text-dark-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
+
+  const { confidence, sources, cards } = evidenceData;
+
+  return (
+    <aside className="w-300 flex-shrink-0 border-l border-dark-border dark:border-dark-border flex flex-col">
+      {/* Panel Header */}
+      <div className="flex items-center justify-between px-6 py-4">
+        <h2 className="text-base font-medium text-white">Evidence</h2>
+        <button
+          onClick={onToggle}
+          className="p-1.5 rounded-lg hover:bg-dark-surface transition-all duration-200"
+          aria-label="Close evidence panel"
+        >
+          <svg className="w-4 h-4 text-dark-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Confidence Indicator */}
+      <div className="px-6 mb-6">
+        <div className="p-5 rounded-2xl bg-dark-surface/50 border border-dark-border">
+          <div className="flex items-center gap-4">
+            {/* Circular Progress */}
+            <div className="relative w-16 h-16 flex-shrink-0">
+              <svg className="w-16 h-16 transform -rotate-90">
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  stroke="currentColor"
+                  strokeWidth="6"
+                  fill="none"
+                  className="text-dark-border"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  stroke="currentColor"
+                  strokeWidth="6"
+                  fill="none"
+                  strokeDasharray={`${2 * Math.PI * 28}`}
+                  strokeDashoffset={`${2 * Math.PI * 28 * (1 - confidence / 100)}`}
+                  className="text-pluto-purple transition-all duration-1000"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-sm font-semibold text-white">{confidence}%</span>
+              </div>
+            </div>
+
+            {/* Text */}
+            <div className="flex-1">
+              <p className="text-sm font-medium text-white mb-1">
+                Strong Evidence
+              </p>
+              <p className="text-xs text-dark-text-muted">
+                High confidence in results
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Evidence Cards */}
+      <div className="flex-1 overflow-y-auto px-6 space-y-3">
+        <h3 className="text-xs font-medium text-dark-text-muted uppercase tracking-wider mb-3">
+          Supporting Sources
+        </h3>
+        
+        {cards.map((card) => (
+          <div
+            key={card.id}
+            className="group p-4 rounded-xl bg-dark-surface/50 hover:bg-dark-surface border border-dark-border hover:border-dark-text-muted/20 cursor-pointer transition-all duration-200"
+          >
+            {/* File Info */}
+            <div className="flex items-start gap-3 mb-3">
+              <svg className="w-5 h-5 text-pluto-purple flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" />
+              </svg>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-white font-medium truncate leading-tight">
+                  {card.filename}
+                </p>
+                <p className="text-xs text-dark-text-muted mt-1">
+                  {card.timestamp}
+                </p>
+              </div>
+            </div>
+
+            {/* Confidence Bar */}
+            <div className="mb-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs text-dark-text-muted">Confidence</span>
+                <span className="text-xs font-medium text-pluto-purple">{card.confidence}%</span>
+              </div>
+              <div className="h-1.5 bg-dark-border rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-pluto-purple to-pluto-purple-light rounded-full transition-all duration-500"
+                  style={{ width: `${card.confidence}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Excerpt */}
+            <p className="text-xs text-dark-text-muted leading-relaxed line-clamp-2">
+              {card.excerpt}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Footer Summary */}
+      <div className="p-6 border-t border-dark-border">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-dark-text-muted">Sources used</span>
+          <span className="font-medium text-white">{sources}</span>
+        </div>
+      </div>
+    </aside>
+  );
+}
