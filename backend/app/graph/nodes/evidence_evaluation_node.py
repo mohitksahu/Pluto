@@ -10,12 +10,12 @@ class EvidenceEvaluationNode:
         retrieved_docs = state.get('retrieved_documents', [])
         
         # Log retrieval results for debugging
-        logger.info(f"📊 Evaluating {len(retrieved_docs)} retrieved documents")
+        logger.info(f"[EVIDENCE] Evaluating {len(retrieved_docs)} retrieved documents")
         if retrieved_docs:
             for i, doc in enumerate(retrieved_docs[:3]):  # Log first 3
                 logger.info(f"  Doc {i+1}: score={doc.get('score', 0):.3f}, modality={doc.get('modality')}, content={doc.get('content', '')[:80]}...")
         else:
-            logger.warning("⚠️  No documents retrieved!")
+            logger.warning("[EVIDENCE] No documents retrieved!")
         
         # Score the retrieved documents
         score = await evaluate_evidence(retrieved_docs)
@@ -25,5 +25,5 @@ class EvidenceEvaluationNode:
         # This allows more evidence to pass through for LLM evaluation
         state['evidence_sufficient'] = score > 0.3 and len(retrieved_docs) > 0
         
-        logger.info(f"✅ Evidence evaluation: score={score:.3f}, sufficient={state['evidence_sufficient']}")
+        logger.info(f"[EVIDENCE] Evidence evaluation: score={score:.3f}, sufficient={state['evidence_sufficient']}")
         return state

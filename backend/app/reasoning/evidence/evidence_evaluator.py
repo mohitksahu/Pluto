@@ -163,7 +163,7 @@ async def evaluate_evidence(retrieved_documents: List[Dict[str, Any]]) -> float:
         audio_count = sum(1 for doc in retrieved_documents if doc.get('modality') == 'audio')
         if audio_count > 0:
             avg_score = min(1.0, avg_score * 1.1)
-            logger.info(f"🎤 Audio evidence boost applied ({audio_count} audio docs)")
+            logger.info(f"[EVIDENCE] Audio evidence boost applied ({audio_count} audio docs)")
         
         # Minimum score if any documents retrieved (let LLM decide final answer)
         if len(retrieved_documents) > 0 and avg_score < 0.35:

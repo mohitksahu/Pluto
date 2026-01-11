@@ -12,7 +12,21 @@ def micro_chunk_text(text: str, chunk_size: int = 235, chunk_overlap: int = 30) 
 	1. First, use semantic_chunk_text from semantic_chunker.py to split text by topic/meaning.
 	2. Then, for each semantic chunk, use micro_chunk_text to enforce the strict size limit for CLIP.
 	This ensures both semantic coherence and technical safety for embedding.
+	
+	Args:
+		text: Input text to chunk
+		chunk_size: Maximum characters per chunk (default 235 for CLIP's 77-token limit)
+		chunk_overlap: Overlap between chunks for context preservation
+		
+	Returns:
+		List of chunk dictionaries with content, IDs, and linking metadata
 	"""
+	# Enforce CLIP's limit strictly
+	if chunk_size > 235:
+		import logging
+		logging.warning(f"chunk_size {chunk_size} exceeds CLIP limit, capping at 235")
+		chunk_size = 235
+	
 	splitter = RecursiveCharacterTextSplitter(
 		chunk_size=chunk_size,
 		chunk_overlap=chunk_overlap,

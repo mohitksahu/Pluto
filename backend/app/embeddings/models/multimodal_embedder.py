@@ -47,7 +47,10 @@ class MultimodalEmbedder:
 			list: 1D list of 512 floats (for ChromaDB compatibility)
 		"""
 		if isinstance(input_data, str):
-			# Text embedding (handle 77-token limit)
+			# Text embedding (handle 77-token limit with truncation warning)
+			if len(input_data) > 235:  # ~77 tokens
+				logger.warning(f"Text exceeds CLIP limit ({len(input_data)} chars), truncating to 235 chars")
+			
 			inputs = self.processor(
 				text=[input_data],
 				return_tensors="pt",
@@ -58,13 +61,19 @@ class MultimodalEmbedder:
 			with torch.no_grad():
 				text_features = self.model.get_text_features(**inputs)
 				text_features = text_features / text_features.norm(dim=-1, keepdim=True)
-			return text_features[0].cpu().numpy().astype(float).tolist()
+			
+			embedding = text_features[0].cpu().numpy().astype(float).tolist()
+			logger.debug(f"Generated text embedding: {len(embedding)}D (CLIP unified space)")
+			return embedding
 		elif isinstance(input_data, Image.Image):
 			# Image embedding
 			inputs = self.processor(images=[input_data], return_tensors="pt").to(self.device)
 			with torch.no_grad():
 				image_features = self.model.get_image_features(**inputs)
 				image_features = image_features / image_features.norm(dim=-1, keepdim=True)
-			return image_features[0].cpu().numpy().astype(float).tolist()
+			
+			embedding = image_features[0].cpu().numpy().astype(float).tolist()
+			logger.debug(f"Generated image embedding: {len(embedding)}D (CLIP unified space)")
+			return embedding
 		else:
 			raise ValueError("Input must be a string (text) or PIL.Image (image)")

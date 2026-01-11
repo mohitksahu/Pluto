@@ -13,7 +13,7 @@ class RetrievalNode:
     async def run(self, state: GraphState) -> GraphState:
         # Retrieve documents for each expanded query
         expanded_queries = state.get('expanded_queries', [])
-        logger.info(f"🔍 Retrieving for {len(expanded_queries)} queries: {expanded_queries}")
+        logger.info(f"[RETRIEVAL] Retrieving for {len(expanded_queries)} queries: {expanded_queries}")
         
         all_results = []
         for q in expanded_queries:
@@ -24,6 +24,6 @@ class RetrievalNode:
                     logger.info(f"    Doc {i+1}: score={r.get('score', 0):.3f}, modality={r.get('modality')}, content={r.get('content', '')[:80]}...")
             all_results.extend(results)
         
-        logger.info(f"✅ Total retrieved: {len(all_results)} documents")
+        logger.info(f"[RETRIEVAL] Total retrieved: {len(all_results)} documents")
         state['retrieved_documents'] = all_results
         return state

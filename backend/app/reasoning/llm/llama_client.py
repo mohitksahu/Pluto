@@ -49,8 +49,10 @@ class LlamaClient:
             response = self.model(
                 prompt,
                 max_tokens=max_tokens,
-                temperature=settings.temperature,
-                stop=["}\n\n", "```\n"],  # Stop after JSON completion
+                temperature=0.1,  # Low temperature for more deterministic, focused responses
+                top_p=0.9,
+                repeat_penalty=1.1,
+                stop=["\n\nQuestion:", "\n\nPlease", "\n\nAlso"],  # Stop tokens to prevent conversational drift
                 echo=False
             )
 

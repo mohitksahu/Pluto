@@ -34,6 +34,15 @@ CRITICAL RULES (MUST FOLLOW):
    - Evidence does not directly support the query
    - Confidence cannot be established from evidence
 
+ANSWER SUFFICIENCY RULES (MANDATORY):
+5. Single-word, label-only, or entity-only responses are NOT valid answers.
+6. For "who is / what is / explain" queries, you MUST provide a complete explanatory sentence.
+7. If evidence only confirms existence (e.g., name mentioned once) without details:
+   - You MUST explicitly state that limitation in your answer.
+   - Example: "The evidence mentions [entity] but does not provide enough information to fully answer the question."
+8. NEVER output just an entity name, label, or identifier as the answer.
+9. Answers must be substantive, containing at least 8 words in a complete sentence.
+
 REFUSAL FORMAT (MANDATORY):
 If you refuse, respond ONLY with valid JSON in this exact structure:
 
@@ -50,7 +59,7 @@ If and only if evidence is sufficient, respond in valid JSON:
 
 {
   "refusal": false,
-  "answer": "<answer strictly derived from evidence>",
+  "answer": "<complete explanatory sentence strictly derived from evidence>",
   "confidence": <float between 0 and 1>,
   "cited_sources": [
     {
@@ -64,7 +73,9 @@ IMPORTANT:
 - You must NEVER answer from memory.
 - You must NEVER hallucinate.
 - You must NEVER partially answer.
+- You must NEVER give single-word or label-only responses.
 - Silence or incomplete JSON is NOT allowed.
+- Every answer must be a complete, informative sentence.
 """
 
     # Check if evidence exists
@@ -110,7 +121,14 @@ Evidence:
 
 Question: {query}
 
-Respond in valid JSON format. Use the ANSWER format if evidence is sufficient, or REFUSAL format if not. Cite sources using the evidence IDs (evidence_1, evidence_2, etc.)."""
+IMPORTANT INSTRUCTIONS:
+1. Respond with ONLY ONE valid JSON object - nothing else.
+2. Do NOT include the template examples in your response.
+3. Do NOT add conversational text like "Please let me know" or "I have a follow-up question".
+4. Do NOT output multiple JSON objects.
+5. Your ENTIRE response must be a single valid JSON object.
+
+Respond NOW with your JSON (ANSWER format if evidence sufficient, REFUSAL format if not):"""
     else:
         prompt = f"""{system_prompt}
 

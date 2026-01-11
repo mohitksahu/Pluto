@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # Model Configuration
     llm_backend: str = Field("llama_cpp", env="LLM_BACKEND")
-    llama_model_name: str = Field("llama-3.1-8b-instruct-q4_k_m.gguf", env="LLAMA_MODEL_NAME")
+    llama_model_name: str = Field("llama-3.1-8b-q4km/models--bartowski--Meta-Llama-3.1-8B-Instruct-GGUF/snapshots/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf", env="LLAMA_MODEL_NAME")
     clip_model_name: str = Field("openai/clip-vit-base-patch32", env="CLIP_MODEL_NAME")
     whisper_model_name: str = Field("base", env="WHISPER_MODEL_NAME")
 
