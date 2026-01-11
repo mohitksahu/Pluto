@@ -1,4 +1,5 @@
 import api from './api';
+import axios from 'axios';
 
 /**
  * Upload a single file for ingestion
@@ -22,11 +23,13 @@ export const uploadSingleFile = async (file, options = {}) => {
   }
 
   try {
-    const response = await api.post('/ingest/file', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
+    // Create a separate axios instance for file uploads to avoid header conflicts
+    const uploadApi = axios.create({
+      baseURL: api.defaults.baseURL,
+      timeout: api.defaults.timeout,
     });
+
+    const response = await uploadApi.post('/ingest/file', formData);
     return response.data;
   } catch (error) {
     console.error('File upload failed:', error);
@@ -59,11 +62,13 @@ export const uploadBatchFiles = async (files, options = {}) => {
   }
 
   try {
-    const response = await api.post('/ingest/batch', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
+    // Create a separate axios instance for file uploads to avoid header conflicts
+    const uploadApi = axios.create({
+      baseURL: api.defaults.baseURL,
+      timeout: api.defaults.timeout,
     });
+
+    const response = await uploadApi.post('/ingest/batch', formData);
     return response.data;
   } catch (error) {
     console.error('Batch upload failed:', error);
