@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 
-export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading, pageName, onPageNameChange }) {
+export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading, pageName, onPageNameChange, isMobile }) {
   const [inputValue, setInputValue] = useState('');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [tempTitle, setTempTitle] = useState(pageName);
@@ -57,8 +57,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
   return (
     <main className={`
       flex-1 flex flex-col 
-      ${leftPanelOpen ? 'ml-6' : 'ml-6'} 
-      ${rightPanelOpen ? 'mr-6' : 'mr-6'}
+      ${isMobile ? 'mx-4' : leftPanelOpen ? 'ml-6 mr-6' : rightPanelOpen ? 'ml-6 mr-6' : 'mx-6'}
       transition-all duration-300
     `}>
       {/* Page Title Header */}
