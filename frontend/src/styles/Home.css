@@ -596,10 +596,6 @@
   flex-wrap: wrap;
 }
 
-.decorative-subtitle span {
-  white-space: nowrap;
-}
-
 /* Footer */
 .pluto-footer {
   padding: 40px;
