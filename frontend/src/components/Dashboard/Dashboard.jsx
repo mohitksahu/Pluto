@@ -17,12 +17,31 @@ export default function Dashboard() {
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [user, setUser] = useState(null); // Backend will provide user data
 
-  // Resizable panel state
   const [leftPanelWidth, setLeftPanelWidth] = useState(260);
   const [rightPanelWidth, setRightPanelWidth] = useState(300);
   const [isResizingLeft, setIsResizingLeft] = useState(false);
   const [isResizingRight, setIsResizingRight] = useState(false);
   const containerRef = useRef(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  // Responsive panel handling
+  React.useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (mobile) {
+        setLeftPanelOpen(false);
+        setRightPanelOpen(false);
+      } else {
+        setLeftPanelOpen(true);
+        setRightPanelOpen(true);
+      }
+    };
+
+    handleResize(); // Set initial state
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const handleSendMessage = (message) => {
     const newMessage = {
@@ -108,14 +127,25 @@ export default function Dashboard() {
         {/* Header */}
         <Header user={user} />
 
-        <div ref={containerRef} className="flex-1 flex overflow-hidden px-8 pb-6 relative">
+        <div ref={containerRef} className="flex-1 flex overflow-hidden px-4 sm:px-8 pb-6 relative">
           
+          {/* Left Toggle Button */}
+          <div className="absolute left-0 top-4 z-30">
+            <button
+              onClick={() => setLeftPanelOpen(!leftPanelOpen)}
+              className="p-2 rounded-r-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200"
+              aria-label="Toggle sources panel"
+            >
+              <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+          </div>
+
           {/* Left Panel - Sources */}
           {leftPanelOpen && (
             <>
               <LeftPanel 
-                isOpen={leftPanelOpen}
-                onToggle={() => setLeftPanelOpen(!leftPanelOpen)}
                 sources={sources}
                 onFileUpload={handleFileUpload}
                 isLoading={sourcesLoading}
@@ -123,10 +153,12 @@ export default function Dashboard() {
               />
               
               {/* Left Resize Handle */}
-              <div
-                className={`resize-handle ${isResizingLeft ? 'active' : ''}`}
-                onMouseDown={handleMouseDownLeft}
-              ></div>
+              {!isMobile && (
+                <div
+                  className={`resize-handle ${isResizingLeft ? 'active' : ''}`}
+                  onMouseDown={handleMouseDownLeft}
+                ></div>
+              )}
             </>
           )}
 
@@ -139,26 +171,40 @@ export default function Dashboard() {
             isLoading={messagesLoading}
             pageName={pageName}
             onPageNameChange={setPageName}
+            isMobile={isMobile}
           />
 
           {/* Right Panel - Evidence */}
           {rightPanelOpen && (
             <>
               {/* Right Resize Handle */}
-              <div
-                className={`resize-handle ${isResizingRight ? 'active' : ''}`}
-                onMouseDown={handleMouseDownRight}
-              ></div>
+              {!isMobile && (
+                <div
+                  className={`resize-handle ${isResizingRight ? 'active' : ''}`}
+                  onMouseDown={handleMouseDownRight}
+                ></div>
+              )}
               
               <RightPanel 
-                isOpen={rightPanelOpen}
-                onToggle={() => setRightPanelOpen(!rightPanelOpen)}
                 evidenceData={evidenceData}
                 isLoading={evidenceLoading}
                 width={rightPanelWidth}
               />
             </>
           )}
+
+          {/* Right Toggle Button */}
+          <div className="absolute right-0 top-4 z-30">
+            <button
+              onClick={() => setRightPanelOpen(!rightPanelOpen)}
+              className="p-2 rounded-l-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200"
+              aria-label="Toggle evidence panel"
+            >
+              <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
 
         </div>
       </div>

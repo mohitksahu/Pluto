@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, isLoading, width = 260 }) {
+export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260 }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -44,36 +44,11 @@ export default function LeftPanel({ isOpen, onToggle, sources, onFileUpload, isL
     );
   };
 
-  if (!isOpen) {
-    return (
-      <div className="w-16 flex-shrink-0 border-r border-[var(--card-border,#1f1f2e)]">
-        <button
-          onClick={onToggle}
-          className="w-full h-12 flex items-center justify-center hover:bg-[var(--card-bg,#14141f)] transition-all duration-200 mt-4"
-          aria-label="Open sources panel"
-        >
-          <svg className="w-5 h-5 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <aside className="flex-shrink-0 border-r border-[var(--card-border,#1f1f2e)] flex flex-col" style={{ width: `${width}px` }}>
+    <aside className="flex-shrink-0 border-r border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 left-0 z-20 bg-[var(--bg-color,#000000)]" style={{ width: `${width}px` }}>
       {/* Panel Header */}
       <div className="flex items-center justify-between px-6 py-4">
         <h2 className="text-base font-medium text-white">Sources</h2>
-        <button
-          onClick={onToggle}
-          className="p-1.5 rounded-lg hover:bg-[var(--card-bg,#14141f)] transition-all duration-200"
-          aria-label="Close sources panel"
-        >
-          <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
       </div>
 
       {/* Upload Area */}

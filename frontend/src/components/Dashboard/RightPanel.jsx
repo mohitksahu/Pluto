@@ -1,36 +1,11 @@
-export default function RightPanel({ isOpen, onToggle, evidenceData, isLoading, width = 300 }) {
-  if (!isOpen) {
-    return (
-      <div className="w-16 flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)]">
-        <button
-          onClick={onToggle}
-          className="w-full h-12 flex items-center justify-center hover:bg-[var(--card-bg,#14141f)] transition-all duration-200 mt-4"
-          aria-label="Open evidence panel"
-        >
-          <svg className="w-5 h-5 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-          </svg>
-        </button>
-      </div>
-    );
-  }
-
+export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
   const hasEvidence = evidenceData && evidenceData.cards && evidenceData.cards.length > 0;
 
   return (
-    <aside className="flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col" style={{ width: `${width}px` }}>
+    <aside className="flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 right-0 z-20 bg-[var(--bg-color,#000000)]" style={{ width: `${width}px` }}>
       {/* Panel Header */}
       <div className="flex items-center justify-between px-6 py-4">
         <h2 className="text-base font-medium text-white">Evidence</h2>
-        <button
-          onClick={onToggle}
-          className="p-1.5 rounded-lg hover:bg-[var(--card-bg,#14141f)] transition-all duration-200"
-          aria-label="Close evidence panel"
-        >
-          <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
       </div>
 
       {/* Confidence Indicator */}
