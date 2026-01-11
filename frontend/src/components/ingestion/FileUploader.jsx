@@ -10,8 +10,31 @@ function FileUploader() {
   const [chunkSize, setChunkSize] = useState(1000);
   const [chunkOverlap, setChunkOverlap] = useState(200);
 
+  const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.txt', '.png', '.jpg', '.jpeg', '.mp3', '.wav'];
+
+  const validateFiles = (fileList) => {
+    const invalidFiles = [];
+    fileList.forEach(file => {
+      const extension = '.' + file.name.split('.').pop().toLowerCase();
+      if (!ALLOWED_EXTENSIONS.includes(extension)) {
+        invalidFiles.push(file.name);
+      }
+    });
+    return invalidFiles;
+  };
+
   const handleFileChange = (e) => {
-    setFiles(Array.from(e.target.files));
+    const selectedFiles = Array.from(e.target.files);
+    const invalidFiles = validateFiles(selectedFiles);
+    
+    if (invalidFiles.length > 0) {
+      setError(`Unsupported file type(s): ${invalidFiles.join(', ')}. Only PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, and WAV files are allowed.`);
+      setFiles([]);
+      e.target.value = ''; // Clear input
+      return;
+    }
+    
+    setFiles(selectedFiles);
     setError(null);
     setUploadResults([]);
   };
@@ -56,11 +79,14 @@ function FileUploader() {
         <input
           type="file"
           multiple
-          accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.mp3,.wav,.flac"
+          accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.mp3,.wav"
           onChange={handleFileChange}
           className="input-field"
           disabled={uploading}
         />
+        <p className="text-xs text-[var(--secondary-text,#9ca3af)] mt-2">
+          Allowed formats: PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, WAV
+        </p>
         
         {/* Chunking Options */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

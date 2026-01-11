@@ -1,4 +1,5 @@
 from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
+from app.ingestion.chunking.text_chunker import micro_chunk_text
 """
 Image processor with OCR capabilities using Tesseract
 """
@@ -82,7 +83,8 @@ class ImageProcessor:
 
             embedder = MultimodalEmbedder()
             results = []
-            # Visual entry
+            
+            # Visual entry (always include)
             visual_embedding = embedder.embed(image)
             results.append({
                 'type': 'visual',
@@ -90,20 +92,55 @@ class ImageProcessor:
                 'ocr_text': ocr_text,
                 'ocr_confidence': avg_confidence,
                 'metadata': metadata,
-                'file_path': str(file_path)
+                'file_path': str(file_path),
+                'chunk_index': 0,
+                'total_chunks': 1  # Visual is always single chunk
             })
+            
             # OCR entry (only if confidence > 70% and text is not empty)
             if avg_confidence > 70 and ocr_text:
-                ocr_embedding = embedder.embed(ocr_text)
-                results.append({
-                    'type': 'ocr',
-                    'embedding': ocr_embedding,
-                    'ocr_text': ocr_text,
-                    'ocr_confidence': avg_confidence,
-                    'metadata': metadata,
-                    'file_path': str(file_path)
-                })
-            logger.info(f"Image processed: visual+ocr entries, OCR confidence: {avg_confidence:.2f}%")
+                ocr_length = len(ocr_text)
+                
+                if ocr_length <= 235:
+                    # Single OCR chunk
+                    ocr_embedding = embedder.embed(ocr_text)
+                    results.append({
+                        'type': 'ocr',
+                        'embedding': ocr_embedding,
+                        'ocr_text': ocr_text,
+                        'ocr_confidence': avg_confidence,
+                        'metadata': metadata,
+                        'file_path': str(file_path),
+                        'chunk_index': 0,
+                        'total_chunks': 1,
+                        'prev_chunk_id': None,
+                        'next_chunk_id': None
+                    })
+                    logger.info(f"Image processed: visual + 1 OCR chunk, confidence: {avg_confidence:.2f}%")
+                else:
+                    # Multiple OCR chunks needed
+                    logger.info(f"OCR text exceeds limit ({ocr_length} chars) — splitting into chunks")
+                    ocr_chunks = micro_chunk_text(ocr_text, chunk_size=235, chunk_overlap=30)
+                    
+                    for i, chunk_data in enumerate(ocr_chunks):
+                        ocr_embedding = embedder.embed(chunk_data['chunk'])
+                        results.append({
+                            'type': 'ocr',
+                            'embedding': ocr_embedding,
+                            'ocr_text': chunk_data['chunk'],
+                            'ocr_confidence': avg_confidence,
+                            'metadata': metadata,
+                            'file_path': str(file_path),
+                            'chunk_index': i,
+                            'total_chunks': len(ocr_chunks),
+                            'chunk_id': chunk_data['id'],
+                            'prev_chunk_id': chunk_data['prev_chunk_id'],
+                            'next_chunk_id': chunk_data['next_chunk_id']
+                        })
+                    logger.info(f"Image processed: visual + {len(ocr_chunks)} OCR chunks, confidence: {avg_confidence:.2f}%")
+            else:
+                logger.info(f"Image processed: visual only (OCR confidence: {avg_confidence:.2f}%)")
+            
             return results
         except Exception as e:
             logger.error(f"Failed to process image {file_path}: {e}")

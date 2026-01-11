@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import List, Dict, Any
 
 from app.config import settings
+from app.ingestion.chunking.text_chunker import micro_chunk_text
 
 logger = logging.getLogger(__name__)
 
@@ -92,15 +93,44 @@ class TextProcessor:
                 except:
                     metadata['is_valid_csv'] = False
 
-            result = {
-                'content': content,
-                'metadata': metadata,
-                'total_chars': len(content),
-                'modality': 'text',
-                'source_type': 'text'
-            }
-
-            logger.info(f"Successfully processed text file: {len(content)} characters")
+            # Check if chunking is needed
+            if len(content) <= 235:
+                # Single chunk
+                result = {
+                    'content': content,
+                    'metadata': metadata,
+                    'total_chars': len(content),
+                    'modality': 'text',
+                    'source_type': 'text',
+                    'chunk_index': 0,
+                    'total_chunks': 1,
+                    'prev_chunk_id': None,
+                    'next_chunk_id': None
+                }
+                logger.info(f"Successfully processed text file: {len(content)} characters (1 chunk)")
+            else:
+                # Multiple chunks needed
+                logger.info(f"Text content exceeds embedding limit — splitting into chunks")
+                chunks = micro_chunk_text(content, chunk_size=235, chunk_overlap=30)
+                
+                # Return as list of chunks with metadata
+                result = []
+                for i, chunk_data in enumerate(chunks):
+                    result.append({
+                        'content': chunk_data['chunk'],
+                        'metadata': metadata,
+                        'total_chars': len(content),
+                        'modality': 'text',
+                        'source_type': 'text',
+                        'chunk_index': i,
+                        'total_chunks': len(chunks),
+                        'chunk_id': chunk_data['id'],
+                        'prev_chunk_id': chunk_data['prev_chunk_id'],
+                        'next_chunk_id': chunk_data['next_chunk_id'],
+                        'file_path': str(file_path)
+                    })
+                logger.info(f"Successfully processed text file: {len(result)} chunks created")
+            
             return result
 
         except Exception as e:

@@ -16,7 +16,6 @@ class ChromaDBClient:
 
     def __init__(self):
         self.client = None
-        self.collection = None
         self._initialize_client()
 
     def _initialize_client(self):
@@ -27,31 +26,28 @@ class ChromaDBClient:
                 path=str(settings.chromadb_dir),
                 settings=Settings(anonymized_telemetry=False)
             )
-            self.collection = self.client.get_or_create_collection(
-                name=settings.collection_name,
-                metadata={"hnsw:space": "cosine"}
-            )
+            # Don't cache collection - get fresh reference each time
             logger.info("ChromaDB client initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize ChromaDB: {e}")
             raise
 
-    def refresh_collection(self):
-        """Refresh collection reference (useful after reset or external modifications)"""
+    def get_collection(self):
+        """Get fresh collection reference on-demand"""
         try:
-            self.collection = self.client.get_or_create_collection(
+            return self.client.get_or_create_collection(
                 name=settings.collection_name,
                 metadata={"hnsw:space": "cosine"}
             )
-            logger.debug("Collection reference refreshed")
         except Exception as e:
-            logger.error(f"Failed to refresh collection: {e}")
+            logger.error(f"Failed to get collection: {e}")
             raise
 
     def add_embeddings(self, embeddings: List[List[float]], metadatas: List[Dict[str, Any]], ids: List[str]):
         """Add embeddings to the collection"""
         try:
-            self.collection.add(
+            collection = self.get_collection()
+            collection.add(
                 embeddings=embeddings,
                 metadatas=metadatas,
                 ids=ids
@@ -64,9 +60,8 @@ class ChromaDBClient:
     def add_documents(self, embeddings: List[List[float]], metadatas: List[Dict[str, Any]], ids: List[str], documents: List[str]):
         """Add documents with embeddings to the collection"""
         try:
-            # Refresh collection reference to ensure it's valid
-            self.refresh_collection()
-            self.collection.add(
+            collection = self.get_collection()
+            collection.add(
                 embeddings=embeddings,
                 metadatas=metadatas,
                 ids=ids,
@@ -77,10 +72,20 @@ class ChromaDBClient:
             logger.error(f"Failed to add documents: {e}")
             raise
 
-    def query_documents(self, query_embedding: List[float], n_results: int = 10, where: Optional[Dict] = None) -> Dict[str, Any]:
-        """Query similar documents"""
+    def query_documents(self, query_embedding: List[float], n_results: int = 10, where: Optional[Dict] = None, allowed_sources: Optional[List[str]] = None) -> Dict[str, Any]:
+        """Query similar documents with optional source filtering"""
         try:
-            results = self.collection.query(
+            # FIX 1.1: Filter by allowed_sources if provided
+            if allowed_sources and where is None:
+                # Build where clause for source filtering
+                where = {"source_file": {"$in": allowed_sources}}
+            elif allowed_sources and where:
+                # Merge with existing where clause
+                if "source_file" not in where:
+                    where["source_file"] = {"$in": allowed_sources}
+            
+            collection = self.get_collection()
+            results = collection.query(
                 query_embeddings=[query_embedding],
                 n_results=n_results,
                 where=where
@@ -93,7 +98,8 @@ class ChromaDBClient:
     def get_documents(self, ids: Optional[List[str]] = None, where: Optional[Dict] = None) -> Dict[str, Any]:
         """Get documents by IDs or filter"""
         try:
-            results = self.collection.get(
+            collection = self.get_collection()
+            results = collection.get(
                 ids=ids,
                 where=where
             )
@@ -105,7 +111,8 @@ class ChromaDBClient:
     def delete_documents(self, ids: Optional[List[str]] = None, where: Optional[Dict] = None):
         """Delete documents by IDs or filter"""
         try:
-            self.collection.delete(
+            collection = self.get_collection()
+            collection.delete(
                 ids=ids,
                 where=where
             )
@@ -117,7 +124,8 @@ class ChromaDBClient:
     def get_document_count(self) -> int:
         """Get total number of documents in collection"""
         try:
-            return self.collection.count()
+            collection = self.get_collection()
+            return collection.count()
         except Exception as e:
             logger.error(f"Failed to get document count: {e}")
             return 0
@@ -125,7 +133,8 @@ class ChromaDBClient:
     def delete_embeddings(self, ids: List[str]):
         """Delete embeddings by IDs"""
         try:
-            self.collection.delete(ids=ids)
+            collection = self.get_collection()
+            collection.delete(ids=ids)
             logger.info(f"Deleted {len(ids)} embeddings")
         except Exception as e:
             logger.error(f"Failed to delete embeddings: {e}")
@@ -134,7 +143,8 @@ class ChromaDBClient:
     def get_collection_count(self) -> int:
         """Get total number of embeddings in collection"""
         try:
-            return self.collection.count()
+            collection = self.get_collection()
+            return collection.count()
         except Exception as e:
             logger.error(f"Failed to get collection count: {e}")
             return 0
@@ -148,8 +158,8 @@ class ChromaDBClient:
             except Exception:
                 pass  # Collection might not exist, that's fine
             
-            # Create new collection
-            self.collection = self.client.get_or_create_collection(
+            # Create new collection (will be fetched fresh on next use)
+            self.client.get_or_create_collection(
                 name=settings.collection_name,
                 metadata={"hnsw:space": "cosine"}
             )

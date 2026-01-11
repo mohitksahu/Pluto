@@ -1,4 +1,5 @@
 from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
+from app.ingestion.chunking.text_chunker import micro_chunk_text
 import re
 """
 Audio processor using Whisper for transcription
@@ -37,8 +38,8 @@ class AudioProcessor:
 
     def extract_text(self, file_path: Path):
         """
-        Transcribe audio file using Whisper, split into sentences or 20s segments, embed each with CLIP Text Encoder.
-        Returns: List[Dict] with segment text, timestamps, embedding, and metadata.
+        Transcribe audio file using Whisper, aggregate full transcript, chunk properly, embed each chunk.
+        Returns: List[Dict] with chunked text, timestamps, embeddings, and complete metadata.
         """
         try:
             logger.info(f"Processing audio: {file_path}")
@@ -47,53 +48,82 @@ class AudioProcessor:
             audio_path = file_path.resolve()
             if not audio_path.exists():
                 raise FileNotFoundError(f"Audio file not found: {audio_path}")
+            
+            # Step 1: Transcribe full audio
             result = self.model.transcribe(str(audio_path))
             metadata = {
                 'duration': result.get('duration', 0),
                 'language': result.get('language', 'unknown'),
                 'file_size': file_path.stat().st_size,
             }
+            
+            # Step 2: Aggregate FULL transcript (NO truncation)
             segments = result['segments']
-            embedder = MultimodalEmbedder()
-            processed_segments = []
-            for seg in segments:
-                seg_text = seg['text'].strip()
-                seg_start = seg['start']
-                seg_end = seg['end']
-                # If segment is longer than 20s, split further by sentence
-                if seg_end - seg_start > 20:
-                    # Split by sentence using regex
-                    sentences = re.split(r'(?<=[.!?]) +', seg_text)
-                    sent_start = seg_start
-                    sent_duration = (seg_end - seg_start) / max(len(sentences), 1)
-                    for i, sent in enumerate(sentences):
-                        sent = sent.strip()
-                        if not sent:
-                            continue
-                        sent_end = sent_start + sent_duration
-                        embedding = embedder.embed(sent)
-                        processed_segments.append({
-                            'text': sent,
-                            'start': float(sent_start),
-                            'end': float(sent_end),
-                            'embedding': embedding,
-                            'metadata': metadata,
-                            'file_path': str(file_path)
-                        })
-                        sent_start = sent_end
-                else:
-                    if seg_text:
-                        embedding = embedder.embed(seg_text)
-                        processed_segments.append({
-                            'text': seg_text,
-                            'start': float(seg_start),
-                            'end': float(seg_end),
-                            'embedding': embedding,
-                            'metadata': metadata,
-                            'file_path': str(file_path)
-                        })
-            logger.info(f"Audio processed: {len(processed_segments)} segments with embeddings.")
+            full_transcript = ' '.join(seg['text'].strip() for seg in segments if seg['text'].strip())
+            transcript_length = len(full_transcript)
+            
+            logger.info(f"Full transcript length: {transcript_length} chars")
+            
+            # Step 3: Check if chunking is needed
+            if transcript_length <= 235:
+                # Single chunk - no splitting needed
+                embedder = MultimodalEmbedder()
+                embedding = embedder.embed(full_transcript)
+                processed_segments = [{
+                    'text': full_transcript,
+                    'start': float(segments[0]['start']) if segments else 0.0,
+                    'end': float(segments[-1]['end']) if segments else metadata['duration'],
+                    'embedding': embedding,
+                    'metadata': metadata,
+                    'file_path': str(file_path),
+                    'chunk_index': 0,
+                    'total_chunks': 1,
+                    'prev_chunk_id': None,
+                    'next_chunk_id': None
+                }]
+                logger.info(f"Audio processed: 1 chunk (no splitting needed)")
+            else:
+                # Multiple chunks needed - split transcript
+                logger.info(f"Transcript exceeds embedding limit — splitting into chunks")
+                chunks = micro_chunk_text(full_transcript, chunk_size=235, chunk_overlap=30)
+                
+                embedder = MultimodalEmbedder()
+                processed_segments = []
+                
+                # Calculate timestamp distribution (best-effort)
+                total_duration = metadata['duration']
+                chars_per_second = transcript_length / total_duration if total_duration > 0 else 0
+                
+                cumulative_chars = 0
+                for chunk_data in chunks:
+                    chunk_text = chunk_data['chunk']
+                    chunk_length = len(chunk_text)
+                    
+                    # Estimate timestamps based on character position
+                    start_time = cumulative_chars / chars_per_second if chars_per_second > 0 else 0
+                    end_time = (cumulative_chars + chunk_length) / chars_per_second if chars_per_second > 0 else total_duration
+                    
+                    # Embed the chunk
+                    embedding = embedder.embed(chunk_text)
+                    
+                    processed_segments.append({
+                        'text': chunk_text,
+                        'start': float(start_time),
+                        'end': float(end_time),
+                        'embedding': embedding,
+                        'metadata': metadata,
+                        'file_path': str(file_path),
+                        'chunk_id': chunk_data['id'],
+                        'prev_chunk_id': chunk_data['prev_chunk_id'],
+                        'next_chunk_id': chunk_data['next_chunk_id']
+                    })
+                    
+                    cumulative_chars += chunk_length
+                
+                logger.info(f"Audio processed: {len(processed_segments)} chunks stored")
+            
             return processed_segments
+            
         except Exception as e:
             logger.error(f"Failed to process audio {file_path}: {e}")
             raise Exception(f"Audio processing failed: {str(e)}")

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 
-def get_chunker(chunking_strategy: str, chunk_size: int = 1000, overlap: int = 200):
+def get_chunker(chunking_strategy: str, chunk_size: int = 235, overlap: int = 30):
     """Return a chunker function based on strategy. Only 'character' is supported for now."""
     from app.ingestion.chunking.text_chunker import micro_chunk_text
     class CharacterChunker:
@@ -54,15 +54,15 @@ class IngestionService:
         return None
 
     def process_file(self, file_path: Path, chunking_strategy: str = "character",
-                    chunk_size: int = 1000, chunk_overlap: int = 200) -> Dict[str, Any]:
+                    chunk_size: int = 235, chunk_overlap: int = 30) -> Dict[str, Any]:
         """
         Process a single file and return chunks
 
         Args:
             file_path: Path to the file to process
             chunking_strategy: Strategy for chunking ("character", "sentence", "page")
-            chunk_size: Size of each chunk
-            chunk_overlap: Overlap between chunks
+            chunk_size: Size of each chunk (default 235 for CLIP limit)
+            chunk_overlap: Overlap between chunks (default 30 chars)
 
         Returns:
             Dictionary containing processing results and chunks
@@ -80,49 +80,54 @@ class IngestionService:
             extraction_result = processor.extract_text(file_path)
 
             # Handle different extraction result formats
+            # Processors now return pre-chunked data with embeddings
             if isinstance(extraction_result, list) and extraction_result:
-                # Check if this is a PDF, Audio, or Image (list of entries)
+                # Check if this is a pre-chunked result (Audio, Image, or long Text)
                 first_item = extraction_result[0]
-                if 'page_number' in first_item:
-                    # PDF: aggregate all page text
-                    content = '\n\n'.join(page.get('text', '') for page in extraction_result if page.get('text', '').strip())
-                    modality = 'text'
-                    metadata = first_item.get('metadata', {})
-                    source_type = 'pdf'
-                    total_chars = len(content)
-                elif 'start' in first_item and 'end' in first_item:
-                    # Audio: aggregate all transcription segments
-                    content = ' '.join(segment.get('text', '') for segment in extraction_result if segment.get('text', '').strip())
-                    modality = 'audio'
-                    metadata = first_item.get('metadata', {})
-                    source_type = 'audio'
-                    total_chars = len(content)
-                elif 'type' in first_item and first_item['type'] in ['visual', 'ocr']:
-                    # Image: create chunks directly from processor results (already have embeddings)
-                    # This handles both visual-only and visual+OCR images
+                
+                if 'embedding' in first_item:
+                    # Pre-chunked with embeddings (Audio or Image or chunked Text)
                     chunks = []
                     for idx, entry in enumerate(extraction_result):
-                        entry_type = entry.get('type', 'visual')
-                        ocr_text = entry.get('ocr_text', '')
+                        # Determine content field
+                        content = entry.get('text') or entry.get('content') or entry.get('ocr_text', '')
+                        if entry.get('type') == 'visual' and not content:
+                            content = '[IMAGE_VISUAL_EMBEDDING]'
                         
-                        # Create chunk with pre-computed embedding
+                        # Create chunk with all metadata
                         chunk = {
-                            'content': ocr_text if entry_type == 'ocr' and ocr_text else '[IMAGE_VISUAL_EMBEDDING]',
+                            'content': content,
                             'embedding': entry.get('embedding'),
-                            'modality': 'image',
-                            'source_type': 'image',
-                            'chunk_index': idx,
-                            'total_chars': len(ocr_text) if ocr_text else 0,
+                            'modality': entry.get('modality', 'text'),  # Could be audio, image, text
+                            'source_type': entry.get('source_type', 'unknown'),
+                            'chunk_index': entry.get('chunk_index', idx),
+                            'total_chunks': entry.get('total_chunks', len(extraction_result)),
+                            'chunk_id': entry.get('chunk_id'),
+                            'prev_chunk_id': entry.get('prev_chunk_id'),
+                            'next_chunk_id': entry.get('next_chunk_id'),
                             'metadata': {
                                 'source_file': str(file_path),
-                                'extraction_type': entry_type,
-                                'ocr_confidence': entry.get('ocr_confidence', 0),
                                 **entry.get('metadata', {})
                             }
                         }
+                        
+                        # Add modality-specific metadata
+                        if 'start' in entry and 'end' in entry:
+                            # Audio timestamps
+                            chunk['metadata']['timestamps'] = {
+                                'start': entry['start'],
+                                'end': entry['end']
+                            }
+                        
+                        if entry.get('type') in ['visual', 'ocr']:
+                            # Image OCR metadata
+                            chunk['metadata']['extraction_type'] = entry['type']
+                            chunk['metadata']['ocr_confidence'] = entry.get('ocr_confidence', 0)
+                        
                         chunks.append(chunk)
                     
-                    # Return early for images with direct chunks
+                    total_chars = sum(len(chunk.get('content', '')) for chunk in chunks if chunk.get('content') != '[IMAGE_VISUAL_EMBEDDING]')
+                    
                     result = {
                         'file_path': str(file_path),
                         'file_name': file_path.name,
@@ -131,32 +136,74 @@ class IngestionService:
                         'extraction_result': extraction_result,
                         'chunks': chunks,
                         'total_chunks': len(chunks),
-                        'chunking_strategy': 'direct',  # Images use direct embedding
-                        'chunk_size': 0,
-                        'chunk_overlap': 0,
-                        'total_chars': sum(chunk.get('total_chars', 0) for chunk in chunks),
+                        'chunking_strategy': 'pre-chunked',
+                        'chunk_size': 235,  # CLIP limit
+                        'chunk_overlap': 30,
+                        'total_chars': total_chars,
                         'status': 'success'
                     }
-                    logger.info(f"Successfully processed {file_path.name}: {len(chunks)} image chunks created")
+                    logger.info(f"Successfully processed {file_path.name}: {len(chunks)} pre-chunked segments")
                     return result
+                
+                elif 'page_number' in first_item:
+                    # PDF: aggregate all page text, then chunk
+                    content = '\n\n'.join(page.get('text', '') for page in extraction_result if page.get('text', '').strip())
+                    modality = 'text'
+                    metadata = first_item.get('metadata', {})
+                    source_type = 'pdf'
+                    total_chars = len(content)
                 else:
-                    # Other image formats (fallback to OCR text extraction)
+                    # Fallback: treat as text
                     main_result = extraction_result[0]
-                    content = main_result.get('ocr_text', '') or main_result.get('content', '')
-                    modality = main_result.get('type', 'image')
+                    content = main_result.get('content', '')
+                    modality = main_result.get('modality', 'text')
                     metadata = main_result.get('metadata', {})
-                    source_type = main_result.get('source_type', 'image')
+                    source_type = main_result.get('source_type', 'text')
                     total_chars = len(content)
             else:
-                # Single result (text files, etc.)
+                # Single result (short text file that wasn't chunked)
                 main_result = extraction_result
                 content = extraction_result.get('content', '')
                 modality = extraction_result.get('modality', 'text')
                 metadata = extraction_result.get('metadata', {})
                 source_type = extraction_result.get('source_type', 'unknown')
                 total_chars = extraction_result.get('total_chars', 0)
+                
+                # Check if it has chunk metadata (single-chunk text file)
+                if 'chunk_index' in extraction_result and 'embedding' not in extraction_result:
+                    # Single chunk, needs embedding
+                    chunks = [{
+                        'content': content,
+                        'modality': modality,
+                        'source_type': source_type,
+                        'chunk_index': extraction_result.get('chunk_index', 0),
+                        'total_chunks': extraction_result.get('total_chunks', 1),
+                        'prev_chunk_id': extraction_result.get('prev_chunk_id'),
+                        'next_chunk_id': extraction_result.get('next_chunk_id'),
+                        'metadata': {
+                            'source_file': str(file_path),
+                            **metadata
+                        }
+                    }]
+                    
+                    result = {
+                        'file_path': str(file_path),
+                        'file_name': file_path.name,
+                        'file_size': file_path.stat().st_size,
+                        'processor_type': type(processor).__name__,
+                        'extraction_result': extraction_result,
+                        'chunks': chunks,
+                        'total_chunks': 1,
+                        'chunking_strategy': 'single',
+                        'chunk_size': 235,
+                        'chunk_overlap': 0,
+                        'total_chars': total_chars,
+                        'status': 'success'
+                    }
+                    logger.info(f"Successfully processed {file_path.name}: 1 chunk (no splitting needed)")
+                    return result
 
-            # Get chunker
+            # Get chunker for content that wasn't pre-chunked (PDFs, legacy)
             chunker = get_chunker(chunking_strategy, chunk_size=chunk_size, overlap=chunk_overlap)
 
             # Create chunks
@@ -199,7 +246,7 @@ class IngestionService:
             }
 
     def process_batch(self, file_paths: List[Path], chunking_strategy: str = "character",
-                     chunk_size: int = 1000, chunk_overlap: int = 200,
+                     chunk_size: int = 235, chunk_overlap: int = 30,
                      max_workers: int = 4) -> List[Dict[str, Any]]:
         """
         Process multiple files in parallel
@@ -207,8 +254,8 @@ class IngestionService:
         Args:
             file_paths: List of file paths to process
             chunking_strategy: Strategy for chunking
-            chunk_size: Size of each chunk
-            chunk_overlap: Overlap between chunks
+            chunk_size: Size of each chunk (default 235 for CLIP limit)
+            chunk_overlap: Overlap between chunks (default 30 chars)
             max_workers: Maximum number of parallel workers
 
         Returns:

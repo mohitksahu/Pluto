@@ -100,13 +100,20 @@ class MultimodalRetrievalStrategy:
         overlap = len(query_words.intersection(doc_words))
         score += overlap * 0.1
 
-        # Modality preference (slight preference for text)
-        if metadata.get("modality") == "text":
-            score += 0.05
-
         # Content length preference (prefer substantial content)
         if len(document) > 100:
             score += 0.02
+
+        # Query-aware modality boosting
+        query_lower = query.lower()
+        modality = metadata.get("modality", "unknown")
+
+        # Boost audio for audio-related queries
+        if any(keyword in query_lower for keyword in ['audio', 'recording', 'listen', 'sound', 'voice', 'transcription']):
+            if modality == "audio":
+                score += 0.15  # Strong boost for audio when query mentions it
+        elif modality == "text":
+            score += 0.02  # Mild preference for text only when query is NOT audio-specific
 
         return score
 

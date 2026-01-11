@@ -24,16 +24,16 @@ async def ingest_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
-    chunk_size: int = Form(1000, description="Size of each chunk"),
-    chunk_overlap: int = Form(200, description="Overlap between chunks")
+    chunk_size: int = Form(235, description="Size of each chunk (default 235 for CLIP limit)"),
+    chunk_overlap: int = Form(30, description="Overlap between chunks (default 30 chars)")
 ) -> Dict[str, Any]:
     """
     Ingest a single file for processing
 
     - **file**: File to ingest (PDF, image, audio, or text)
     - **chunking_strategy**: How to split the content into chunks
-    - **chunk_size**: Maximum size of each chunk
-    - **chunk_overlap**: Overlap between consecutive chunks
+    - **chunk_size**: Maximum size of each chunk (default 235 for CLIP)
+    - **chunk_overlap**: Overlap between consecutive chunks (default 30)
     """
     try:
         logger.info(f"Ingesting file: {file.filename}")
@@ -99,8 +99,8 @@ async def ingest_batch(
     background_tasks: BackgroundTasks,
     files: List[UploadFile] = File(...),
     chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
-    chunk_size: int = Form(1000, description="Size of each chunk"),
-    chunk_overlap: int = Form(200, description="Overlap between chunks")
+    chunk_size: int = Form(235, description="Size of each chunk (default 235 for CLIP limit)"),
+    chunk_overlap: int = Form(30, description="Overlap between chunks (default 30 chars)")
 ) -> List[Dict[str, Any]]:
     """
     Ingest multiple files for batch processing

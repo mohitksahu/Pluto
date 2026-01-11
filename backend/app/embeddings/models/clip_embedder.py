@@ -18,7 +18,23 @@ class CLIPEmbedder:
 
     def __init__(self):
         self.model_name = settings.clip_model_name
-        self.device = "cuda" if torch.cuda.is_available() and settings.cuda_available else "cpu"
+        
+        # STRICT GPU REQUIREMENT - DO NOT FALLBACK TO CPU
+        if not torch.cuda.is_available():
+            errorMsg = (
+                "FATAL: CUDA/GPU not available! "
+                "CLIP embeddings require GPU acceleration. "
+                "CPU execution is disabled for performance reasons. "
+                "Please ensure CUDA is installed and a compatible GPU is available."
+            )
+            logger.error(errorMsg)
+            raise RuntimeError(errorMsg)
+        
+        self.device = "cuda"
+        logger.info(f"GPU detected for CLIP: {torch.cuda.get_device_name(0)}")
+        logger.info(f"CUDA version: {torch.version.cuda}")
+        logger.info(f"Using device: {self.device}")
+        
         self.model = None
         self.processor = None
         self._load_model()

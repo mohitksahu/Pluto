@@ -78,34 +78,55 @@ export default function Dashboard() {
     try {
       // Call backend API with extended timeout handling
       const response = await submitQuery(message);
+      
+      // Debug: Log full API response
+      console.log("FULL API RESPONSE:", response);
 
       const processingTime = ((Date.now() - startTime) / 1000).toFixed(1);
 
-      // Remove loading message and add AI response
+      // FIX 4 & 6: Render ONLY response.answer (stable contract)
+      // Backend sends plain text answer - NEVER raw LLM output
       const aiMessage = {
         id: Date.now() + 1,
         type: 'ai',
-        content: response.response,
+        content: response.answer || 'No response received',  // FIX 4: Use only 'answer' field
         timestamp: new Date(),
-        citations: response.cited_sources?.map(source => source.filename || source.source) || [],
+        citations: (response.sources || []).map(source => 
+          source.file_name || 'Unknown'
+        ),
         processingTime: processingTime
       };
       setMessages(prev => prev.filter(msg => !msg.isLoading).concat(aiMessage));
 
-      // Update evidence data for right panel
-      const evidenceCards = (response.cited_sources || []).map((source, index) => ({
-        id: index,
-        filename: source.filename || source.source || 'Unknown',
-        timestamp: source.timestamp || 'Just now',
-        confidence: source.score || source.confidence || 0,
-        excerpt: source.content || source.text || '',
-        modality: source.modality || 'text'
-      }));
+      // FIX 1.4: Update evidence with per-source confidence (deduplicated at source level)
+      // Backend sends 'sources' array (unique filenames) and 'confidence_per_source' object
+      const sourcesArray = response.sources || [];
+      const confidencePerSource = response.confidence_per_source || {};
+      
+      // FIX 1.4: Render sources ONCE per file (not per chunk)
+      const evidenceCards = sourcesArray.map((filename, index) => {
+        // Use per-source confidence from backend
+        const confidencePercent = confidencePerSource[filename] || response.confidence || 0;
+        
+        return {
+          id: index,
+          filename: filename,
+          timestamp: 'Just now',
+          confidence: confidencePercent,
+          excerpt: '',  // No chunk-level data in frontend
+          modality: 'text',  // Infer from extension if needed
+          fileType: 'text'
+        };
+      });
+
+      // Use global confidence from stable response contract
+      const globalConfidence = response.confidence ?? 0;
 
       setEvidenceData({
-        confidence: Math.round(response.confidence_score || 0),
-        sources: response.cited_sources?.length || 0,
-        cards: evidenceCards
+        confidence: globalConfidence,
+        sources: sourcesArray.length,
+        cards: evidenceCards,
+        conflictsDetected: response.conflicts_detected || false
       });
 
     } catch (error) {

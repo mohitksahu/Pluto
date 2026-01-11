@@ -25,16 +25,16 @@ class IngestionOrchestrator:
 
     def ingest_and_store(self, file_path: Path, 
                         chunking_strategy: str = "character",
-                        chunk_size: int = 1000,
-                        chunk_overlap: int = 200) -> Dict[str, Any]:
+                        chunk_size: int = 235,
+                        chunk_overlap: int = 30) -> Dict[str, Any]:
         """
         Complete ingestion pipeline: process file -> generate embeddings -> store
         
         Args:
             file_path: Path to file to ingest
             chunking_strategy: Chunking strategy
-            chunk_size: Chunk size
-            chunk_overlap: Chunk overlap
+            chunk_size: Chunk size (default 235 for CLIP limit)
+            chunk_overlap: Chunk overlap (default 30 chars)
             
         Returns:
             Ingestion result dictionary
@@ -98,17 +98,20 @@ class IngestionOrchestrator:
         prepared = []
 
         for i, chunk in enumerate(chunks):
-            # Generate unique ID
-            chunk_id = f"{file_path.stem}_{i}_{uuid.uuid4().hex[:8]}"
+            # Generate unique ID if not present
+            chunk_id = chunk.get('chunk_id') or f"{file_path.stem}_{i}_{uuid.uuid4().hex[:8]}"
 
-            # Prepare chunk dictionary
+            # Prepare chunk dictionary with complete metadata
             prepared_chunk = {
                 'chunk_id': chunk_id,
                 'content': chunk.get('content', chunk.get('text', '')),
                 'source_file': str(file_path),
                 'modality': chunk.get('modality', 'text'),
-                'chunk_index': i,
-                'total_chunks': len(chunks),
+                'source_type': chunk.get('source_type', 'text'),
+                'chunk_index': chunk.get('chunk_index', i),
+                'total_chunks': chunk.get('total_chunks', len(chunks)),
+                'prev_chunk_id': chunk.get('prev_chunk_id'),
+                'next_chunk_id': chunk.get('next_chunk_id'),
                 'metadata': {
                     'file_name': file_path.name,
                     'file_size': processing_result.get('file_size', 0),
@@ -120,12 +123,18 @@ class IngestionOrchestrator:
 
             # Add embedding if not already present
             if 'embedding' in chunk:
-                # Use pre-computed embedding (e.g., from image processor)
+                # Use pre-computed embedding (e.g., from audio/image processor)
                 prepared_chunk['embedding'] = chunk['embedding']
             else:
                 # Generate embedding for text content
                 content = prepared_chunk['content']
                 if content and content != '[IMAGE_VISUAL_EMBEDDING]':
+                    # Verify content is within CLIP limit
+                    if len(content) > 235:
+                        logger.error(f"CRITICAL: Chunk {i} exceeds CLIP limit ({len(content)} chars) - this indicates chunking failure!")
+                        # Skip this chunk to avoid data loss via truncation
+                        continue
+                    
                     try:
                         prepared_chunk['embedding'] = self.embeddings_manager.embed_text(content)
                     except Exception as e:
@@ -141,8 +150,8 @@ class IngestionOrchestrator:
 
     def ingest_batch(self, file_paths: List[Path],
                     chunking_strategy: str = "character",
-                    chunk_size: int = 1000,
-                    chunk_overlap: int = 200) -> List[Dict[str, Any]]:
+                    chunk_size: int = 235,
+                    chunk_overlap: int = 30) -> List[Dict[str, Any]]:
         """Ingest multiple files"""
         results = []
 

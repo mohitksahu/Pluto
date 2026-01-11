@@ -16,7 +16,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
 
       {/* Confidence Indicator - Only show when there's evidence */}
       {isLoading ? (
-        <div className="px-6 mb-6">
+        <div className="px-6 mb-6 mt-6">
           <div className="p-5 rounded-2xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]">
             <div className="flex items-center gap-4">
               {/* Skeleton Circular Progress */}
@@ -42,51 +42,70 @@ export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
           </div>
         </div>
       ) : hasEvidence && evidenceData.confidence !== undefined ? (
-        <div className="px-6 mb-6">
-          <div className="p-5 rounded-2xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]">
-            <div className="flex items-center gap-4">
-              {/* Circular Progress */}
-              <div className="relative w-16 h-16 flex-shrink-0">
-                <svg className="w-16 h-16 transform -rotate-90">
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r="28"
-                    stroke="currentColor"
-                    strokeWidth="6"
-                    fill="none"
-                    className="text-[var(--card-border,#1f1f2e)]"
-                  />
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r="28"
-                    stroke="currentColor"
-                    strokeWidth="6"
-                    fill="none"
-                    strokeDasharray={`${2 * Math.PI * 28}`}
-                    strokeDashoffset={`${2 * Math.PI * 28 * (1 - evidenceData.confidence / 100)}`}
-                    className="text-pluto-purple transition-all duration-1000"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-sm font-semibold text-white">{evidenceData.confidence}%</span>
+        <>
+          {/* Conflict Warning - Show if conflicts detected */}
+          {evidenceData.conflictsDetected && (
+            <div className="px-6 mb-4 mt-6">
+              <div className="p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/30">
+                <div className="flex items-start gap-3">
+                  <svg className="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-yellow-500 mb-1">Conflicting Information</p>
+                    <p className="text-xs text-yellow-500/80">Multiple sources contain contradictory data. Review evidence carefully.</p>
+                  </div>
                 </div>
               </div>
+            </div>
+          )}
+          
+          <div className="px-6 mb-6 mt-6">
+            <div className="p-5 rounded-2xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]">
+              <div className="flex items-center gap-4">
+                {/* Circular Progress */}
+                <div className="relative w-16 h-16 flex-shrink-0">
+                  <svg className="w-16 h-16 transform -rotate-90">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="28"
+                      stroke="currentColor"
+                      strokeWidth="6"
+                      fill="none"
+                      className="text-[var(--card-border,#1f1f2e)]"
+                    />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="28"
+                      stroke="currentColor"
+                      strokeWidth="6"
+                      fill="none"
+                      strokeDasharray={`${2 * Math.PI * 28}`}
+                      strokeDashoffset={`${2 * Math.PI * 28 * (1 - evidenceData.confidence / 100)}`}
+                      className="text-pluto-purple transition-all duration-1000"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="text-sm font-semibold text-white">{evidenceData.confidence}%</span>
+                  </div>
+                </div>
 
-              {/* Text */}
-              <div className="flex-1">
-                <p className="text-sm font-medium text-white mb-1">
-                  {evidenceData.confidence >= 80 ? 'High Confidence' : evidenceData.confidence >= 60 ? 'Moderate Confidence' : 'Low Confidence'}
-                </p>
-                <p className="text-xs text-[var(--secondary-text,#9ca3af)]">
-                  {evidenceData.confidence >= 80 ? 'Strong evidence alignment' : evidenceData.confidence >= 60 ? 'Moderate evidence support' : 'Limited evidence available'}
-                </p>
+                {/* Text */}
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-white mb-1">
+                    {evidenceData.confidence >= 80 ? 'High Confidence' : evidenceData.confidence >= 60 ? 'Moderate Confidence' : 'Low Confidence'}
+                  </p>
+                  <p className="text-xs text-[var(--secondary-text,#9ca3af)]">
+                    {evidenceData.confidence >= 80 ? 'Strong evidence alignment' : evidenceData.confidence >= 60 ? 'Moderate evidence support' : 'Limited evidence available'}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </>
       ) : null}
 
       {/* Evidence Cards */}

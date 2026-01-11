@@ -10,6 +10,10 @@ class GraphState(TypedDict, total=False):
     is_hallucination: bool           # Result from hallucination/detector.py
     cited_sources: List[Dict]        # Sources cited in response
     evidence_sufficient: bool        # Whether evidence is sufficient
+    
+    # Query analysis (for visual/audio/text intent detection)
+    query_intent: str                # Intent classification (visual_attribute, audio_content, etc.)
+    required_modalities: List[str]   # Required modalities based on intent (image, audio, text)
 
     # Metadata
     processing_time: float

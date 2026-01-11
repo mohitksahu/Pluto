@@ -13,11 +13,30 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
     setIsDragging(false);
   };
 
+  const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.txt', '.png', '.jpg', '.jpeg', '.mp3', '.wav'];
+
+  const validateFiles = (fileList) => {
+    const invalidFiles = [];
+    Array.from(fileList).forEach(file => {
+      const extension = '.' + file.name.split('.').pop().toLowerCase();
+      if (!ALLOWED_EXTENSIONS.includes(extension)) {
+        invalidFiles.push(file.name);
+      }
+    });
+    return invalidFiles;
+  };
+
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
     const files = e.dataTransfer.files;
     if (files.length > 0) {
+      // Validate files before upload
+      const invalidFiles = validateFiles(files);
+      if (invalidFiles.length > 0) {
+        alert(`Unsupported file type(s): ${invalidFiles.join(', ')}\n\nOnly PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, and WAV files are allowed.`);
+        return;
+      }
       onFileUpload(files);
     }
   };
@@ -25,6 +44,13 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
   const handleFileSelect = (e) => {
     const files = e.target.files;
     if (files.length > 0) {
+      // Validate files before upload
+      const invalidFiles = validateFiles(files);
+      if (invalidFiles.length > 0) {
+        alert(`Unsupported file type(s): ${invalidFiles.join(', ')}\n\nOnly PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, and WAV files are allowed.`);
+        e.target.value = ''; // Clear input
+        return;
+      }
       onFileUpload(files);
     }
   };
@@ -59,7 +85,7 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
           multiple
           className="hidden"
           onChange={handleFileSelect}
-          accept=".pdf,.doc,.docx,.txt"
+          accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.mp3,.wav"
         />
         
         <div
@@ -83,6 +109,9 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
             <div className="text-sm text-[var(--secondary-text,#9ca3af)]">
               <span className="text-pluto-purple font-medium">Upload files</span>
               <br />or drag and drop
+            </div>
+            <div className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
+              PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, WAV
             </div>
           </div>
         </div>

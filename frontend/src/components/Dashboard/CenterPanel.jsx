@@ -125,7 +125,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                         <div className="bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-[var(--card-border,#1f1f2e)]">
                           {/* Response Content */}
                           <div className="text-[var(--text-color,#e5e7eb)] text-sm leading-relaxed space-y-2">
-                            {message.content.split('\n').map((line, idx) => {
+                            {(message.content || '').split('\n').map((line, idx) => {
                               if (line.startsWith('•')) {
                                 return (
                                   <div key={idx} className="flex items-start gap-2 ml-2">

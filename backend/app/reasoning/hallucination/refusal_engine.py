@@ -108,4 +108,4 @@ Please try rephrasing your question or providing more specific details."""
         elif confidence_score < 0.7:
             return "ℹ️ This response has moderate confidence based on the available evidence."
         else:
-            return "✓ This response is based on strong supporting evidence."
+            return "OK This response is based on strong supporting evidence."

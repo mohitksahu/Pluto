@@ -18,19 +18,27 @@ class RetrievalOrchestrator:
         self.vector_store = ChromaDBClient()
         self.strategy = MultimodalRetrievalStrategy()
 
-    def retrieve(self, query: str, top_k: Optional[int] = None) -> Dict[str, Any]:
-        """Retrieve relevant documents for the query"""
+    def retrieve(self, query: str, top_k: Optional[int] = None, allowed_sources: Optional[List[str]] = None) -> Dict[str, Any]:
+        """Retrieve relevant documents for the query with optional source filtering"""
         try:
             if top_k is None:
                 top_k = 10  # Default
 
             logger.info(f"Retrieving documents for query: {query[:50]}...")
+            if allowed_sources:
+                logger.info(f"[RETRIEVAL] Filtering by allowed sources: {allowed_sources}")
 
-            # Generate query embedding
+            # Generate query embedding using CLIP (NON-NEGOTIABLE)
+            logger.info(f"[RETRIEVAL] Embedding query with CLIP text encoder")
             query_embedding = self.embedder.encode_text([query])[0]
+            logger.info(f"[RETRIEVAL] Query vector shape: ({len(query_embedding)},)")
 
-            # Retrieve from vector store using correct API
-            raw_results = self.vector_store.query_documents(query_embedding, n_results=top_k)
+            # FIX 1.1: Retrieve from vector store with source filtering
+            raw_results = self.vector_store.query_documents(
+                query_embedding, 
+                n_results=top_k,
+                allowed_sources=allowed_sources
+            )
 
             # Apply multimodal retrieval strategy
             processed_results = self.strategy.process_results(query, raw_results)

@@ -64,6 +64,19 @@ async def lifespan(app: FastAPI):
 
     # Startup banner
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n", style="bold")
+    
+    # CRITICAL: Validate GPU availability before proceeding
+    console.print("[yellow]⚡ Validating GPU availability...[/yellow]")
+    try:
+        from app.utils.gpu_check import validate_gpu_availability, get_gpu_info
+        validate_gpu_availability()
+        gpu_info = get_gpu_info()
+        console.print(f"[green][OK] GPU Validated: {gpu_info['gpu_name']} ({gpu_info['total_memory_gb']:.1f} GB)[/green]")
+    except RuntimeError as e:
+        console.print(f"[bold red][FAIL] GPU Validation Failed![/bold red]")
+        console.print(f"[red]{str(e)}[/red]")
+        root_logger.error(f"GPU validation failed: {e}")
+        raise  # Stop application startup if no GPU
 
     # Create startup info table
     table = Table(title="System Configuration")
@@ -72,6 +85,8 @@ async def lifespan(app: FastAPI):
 
     table.add_row("Version", settings.app_version)
     table.add_row("Debug Mode", str(settings.debug))
+    table.add_row("GPU Device", gpu_info['gpu_name'])
+    table.add_row("CUDA Version", gpu_info['cuda_version'])
     table.add_row("ChromaDB Path", str(settings.chromadb_dir))
     table.add_row("Models Path", str(settings.models_dir))
     table.add_row("Log Level", settings.log_level)
@@ -85,7 +100,7 @@ async def lifespan(app: FastAPI):
     root_logger.info(f"ChromaDB path: {settings.chromadb_dir}")
     root_logger.info(f"Models path: {settings.models_dir}")
 
-    console.print("[green]✓ Application startup complete![/green]\n")
+    console.print("[green][OK] Application startup complete![/green]\n")
 
     yield
 

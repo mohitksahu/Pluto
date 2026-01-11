@@ -2,7 +2,7 @@
 Query API endpoints
 """
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -25,11 +25,13 @@ class QueryRequest(BaseModel):
 
 
 class QueryResponse(BaseModel):
-    """Query response model"""
+    """Query response model - Backend assembles ALL structure"""
     query: str
-    response: str
-    confidence_score: float
-    cited_sources: list = []
+    answer: str  # Plain text from LLaMA
+    confidence: int  # Overall confidence (0-100)
+    confidence_per_source: Dict[str, int] = {}  # FIX 1.2: Per-source confidence (deduplicated)
+    sources: List[str] = []  # FIX 1.3: List of unique source filenames
+    conflicts_detected: bool = False
     processing_time: float = 0.0
     status: str = "success"
 
@@ -51,19 +53,64 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
         # Run the async graph
         final_state = await graph.ainvoke(initial_state)
 
-        # Extract response from new workflow
-        response = final_state.get("final_response") or "No response generated"
-        confidence_score = final_state.get("confidence_score", 0.0)
-        cited_sources = final_state.get("cited_sources", []) or []
+        # FIX 6: BACKEND ASSEMBLES STABLE JSON RESPONSE
+        # LLaMA only provides plain text answer - NEVER return raw LLM output
+        plain_text_answer = final_state.get("final_response") or "I don't have enough information to answer this question."
+        
+        # FIX 1.2: Calculate per-source confidence (DEDUPLICATE AT SOURCE LEVEL)
+        retrieved_docs = final_state.get("retrieved_documents", [])
+        
+        # Aggregate scores by source_file (not by chunk)
+        source_scores = {}  # source_file -> list of scores
+        
+        for doc in retrieved_docs:
+            metadata = doc.get('metadata', {})
+            source_file = metadata.get('source_file') or metadata.get('file_name', 'unknown')
+            
+            # Extract filename from path if needed
+            if isinstance(source_file, str) and ('/' in source_file or '\\\\' in source_file):
+                source_file = source_file.replace('\\\\', '/').split('/')[-1]
+            
+            score = doc.get('score', 0)
+            if source_file not in source_scores:
+                source_scores[source_file] = []
+            source_scores[source_file].append(score)
+        
+        # FIX 1.2: One source -> one confidence value
+        confidence_per_source = {
+            source: round(sum(scores) / len(scores) * 100)
+            for source, scores in source_scores.items()
+        }
+        
+        # Global confidence: average across all sources
+        all_scores = [score for scores in source_scores.values() for score in scores]
+        global_confidence = round(sum(all_scores) / len(all_scores) * 100) if all_scores else 0
+        
+        # FIX 1.3: Sources list (unique source filenames only - NO chunk data)
+        unique_sources = list(confidence_per_source.keys())
+        
+        # Backend detects conflicts (semantic analysis)
+        # Simple heuristic: If multiple docs with different content on same topic
+        conflicts_detected = False
+        if len(retrieved_docs) > 1:
+            # Check if scores are similar but content differs significantly
+            scores = [doc.get('score', 0) for doc in retrieved_docs[:3]]
+            if len(scores) >= 2 and abs(scores[0] - scores[1]) < 0.1:
+                # Similar relevance but could be conflicting
+                conflicts_detected = True
+        
         processing_time = final_state.get("processing_time", 0.0)
 
-        logger.info(f"Query processed, confidence: {confidence_score:.2f}")
+        logger.info(f"Query processed, global confidence: {global_confidence}%, unique sources: {len(unique_sources)}")
+        logger.info(f"Per-source confidence: {confidence_per_source}")
 
         return QueryResponse(
             query=request.query,
-            response=response,
-            confidence_score=confidence_score,
-            cited_sources=cited_sources,
+            answer=plain_text_answer,
+            confidence=global_confidence,
+            confidence_per_source=confidence_per_source,
+            sources=unique_sources,  # FIX 1.3: List of unique filenames only
+            conflicts_detected=conflicts_detected,
             processing_time=processing_time
         )
 

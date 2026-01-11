@@ -58,9 +58,16 @@ class VectorStore:
                 metadata = {
                     'source_file': chunk.get('source_file', 'unknown'),
                     'modality': chunk.get('modality', 'text'),
+                    'source_type': chunk.get('source_type', 'text'),
                     'chunk_index': chunk.get('chunk_index', 0),
                     'total_chunks': chunk.get('total_chunks', 1),
                 }
+                
+                # Add chunk linking metadata if present
+                if chunk.get('prev_chunk_id'):
+                    metadata['prev_chunk_id'] = str(chunk['prev_chunk_id'])
+                if chunk.get('next_chunk_id'):
+                    metadata['next_chunk_id'] = str(chunk['next_chunk_id'])
                 
                 # Add any additional metadata
                 if 'metadata' in chunk:
