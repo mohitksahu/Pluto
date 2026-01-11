@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260 }) {
+export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260, uploadProgress = {}, uploadingFiles = new Set() }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -90,61 +90,134 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
 
       {/* Sources List */}
       <div className="flex-1 overflow-y-auto px-4 space-y-2">
-        {isLoading ? (
-          /* Loading Skeleton */
-          <>
-            {[1, 2, 3].map((i) => (
+        {/* Uploading Files Section */}
+        {Array.from(uploadingFiles).length > 0 && (
+          <div className="mb-4">
+            <h3 className="text-xs font-medium text-[var(--secondary-text,#9ca3af)] uppercase tracking-wider mb-3">
+              Uploading
+            </h3>
+            <div className="space-y-2">
+              {Array.from(uploadingFiles).map((fileId) => {
+                const progress = uploadProgress[fileId];
+                const fileName = fileId.split('-').slice(0, -1).join('-'); // Remove timestamp
+                
+                return (
+                  <div
+                    key={fileId}
+                    className="p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]"
+                  >
+                    <div className="flex items-start gap-3 mb-2">
+                      {progress?.status === 'error' ? (
+                        <svg className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                        </svg>
+                      ) : progress?.status === 'completed' ? (
+                        <svg className="w-5 h-5 text-green-400 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                      ) : (
+                        <div className="w-5 h-5 border-2 border-pluto-purple border-t-transparent rounded-full animate-spin flex-shrink-0 mt-0.5"></div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-white font-medium truncate leading-tight">
+                          {fileName}
+                        </p>
+                        <p className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
+                          {progress?.status === 'error' ? progress.error :
+                           progress?.status === 'completed' ? 'Upload complete' :
+                           progress?.status === 'processing' ? 'Processing...' : 'Uploading...'}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    {/* Progress Bar */}
+                    {progress?.status !== 'error' && (
+                      <div className="mt-2">
+                        <div className="h-1 bg-[var(--card-border,#1f1f2e)] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-pluto-purple to-pluto-purple-light rounded-full transition-all duration-300"
+                            style={{ width: `${progress?.progress || 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Uploaded Sources Section */}
+        <div>
+          <h3 className="text-xs font-medium text-[var(--secondary-text,#9ca3af)] uppercase tracking-wider mb-3">
+            Sources ({sources.length})
+          </h3>
+          {isLoading ? (
+            /* Loading Skeleton */
+            <>
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 bg-[var(--card-border,#1f1f2e)] rounded animate-pulse-slow flex-shrink-0"></div>
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-[var(--card-border,#1f1f2e)] rounded animate-pulse-slow w-3/4"></div>
+                      <div className="h-3 bg-[var(--card-border,#1f1f2e)] rounded animate-pulse-slow w-1/2"></div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </>
+          ) : sources.length === 0 ? (
+            /* Empty State */
+            <div className="flex items-center justify-center py-12">
+              <div className="text-center max-w-xs px-4">
+                <div className="mb-4 flex justify-center">
+                  <svg className="w-12 h-12 text-[var(--secondary-text,#9ca3af)] opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <p className="text-sm text-[var(--secondary-text,#9ca3af)] leading-relaxed">
+                  No sources added yet. Uploaded documents will appear here.
+                </p>
+              </div>
+            </div>
+          ) : (
+            /* Source Cards with Data */
+            sources.map((source) => (
               <div
-                key={i}
-                className="p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]"
+                key={source.id}
+                className="group p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 hover:bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] hover:border-[var(--secondary-text,#9ca3af)]/20 cursor-pointer transition-all duration-200 hover:shadow-lg"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-5 h-5 bg-[var(--card-border,#1f1f2e)] rounded animate-pulse-slow flex-shrink-0"></div>
-                  <div className="flex-1 space-y-2">
-                    <div className="h-4 bg-[var(--card-border,#1f1f2e)] rounded animate-pulse-slow w-3/4"></div>
-                    <div className="h-3 bg-[var(--card-border,#1f1f2e)] rounded animate-pulse-slow w-1/2"></div>
+                  {getFileIcon(source.type)}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-sm text-white font-medium truncate leading-tight">
+                        {source.name}
+                      </p>
+                      {source.modality && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-pluto-purple/20 text-pluto-purple border border-pluto-purple/30">
+                          {source.modality}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-[var(--secondary-text,#9ca3af)]">
+                      <span>{source.timestamp}</span>
+                      {source.chunks && (
+                        <span>{source.chunks} chunks</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
-            ))}
-          </>
-        ) : sources.length === 0 ? (
-          /* Empty State */
-          <div className="flex items-center justify-center py-12">
-            <div className="text-center max-w-xs px-4">
-              <div className="mb-4 flex justify-center">
-                <svg className="w-12 h-12 text-[var(--secondary-text,#9ca3af)] opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <p className="text-sm text-[var(--secondary-text,#9ca3af)] leading-relaxed">
-                No sources added yet. Uploaded documents will appear here.
-              </p>
-            </div>
-          </div>
-        ) : (
-          /* Source Cards with Data */
-          sources.map((source) => (
-            <div
-              key={source.id}
-              className="group p-3 rounded-xl bg-[var(--card-bg,#14141f)]/50 hover:bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] hover:border-[var(--secondary-text,#9ca3af)]/20 cursor-pointer transition-all duration-200 hover:shadow-lg"
-            >
-              <div className="flex items-start gap-3">
-                {getFileIcon(source.type)}
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-white font-medium truncate leading-tight">
-                    {source.name}
-                  </p>
-                  {source.timestamp && (
-                    <p className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
-                      {source.timestamp}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))
-        )}
+            ))
+          )}
+        </div>
       </div>
     </aside>
   );

@@ -138,6 +138,13 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                             })}
                           </div>
 
+                          {/* Processing Time */}
+                          {message.processingTime && (
+                            <div className="mt-3 text-xs text-[var(--secondary-text,#9ca3af)] italic">
+                              ⚡ Processed in {message.processingTime}s
+                            </div>
+                          )}
+
                           {/* Source Citations */}
                           {message.citations && message.citations.length > 0 && (
                             <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-[var(--card-border,#1f1f2e)]">

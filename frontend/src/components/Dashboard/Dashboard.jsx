@@ -4,6 +4,8 @@ import Header from './Header';
 import LeftPanel from './LeftPanel';
 import CenterPanel from './CenterPanel';
 import RightPanel from './RightPanel';
+import { uploadSingleFile, uploadBatchFiles } from '../../services/ingestionService';
+import { submitQuery } from '../../services/queryService';
 
 export default function Dashboard() {
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
@@ -16,6 +18,10 @@ export default function Dashboard() {
   const [evidenceData, setEvidenceData] = useState(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [user, setUser] = useState(null); // Backend will provide user data
+
+  // Upload states for real-time progress
+  const [uploadProgress, setUploadProgress] = useState({});
+  const [uploadingFiles, setUploadingFiles] = useState(new Set());
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(260);
   const [rightPanelWidth, setRightPanelWidth] = useState(300);
@@ -43,25 +49,207 @@ export default function Dashboard() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const handleSendMessage = (message) => {
-    const newMessage = {
+  const handleSendMessage = async (message) => {
+    // Add user message immediately
+    const userMessage = {
       id: Date.now(),
       type: 'user',
       content: message,
       timestamp: new Date(),
     };
-    setMessages([...messages, newMessage]);
-    // Backend will handle AI response
+    setMessages(prev => [...prev, userMessage]);
+
+    // Add loading indicator message
+    const loadingMessage = {
+      id: Date.now() + 0.5,
+      type: 'ai',
+      content: 'Processing your query... This may take a few minutes as the AI analyzes your documents.',
+      timestamp: new Date(),
+      isLoading: true
+    };
+    setMessages(prev => [...prev, loadingMessage]);
+
+    // Set loading state
+    setMessagesLoading(true);
+    setEvidenceLoading(true);
+
+    const startTime = Date.now();
+
+    try {
+      // Call backend API with extended timeout handling
+      const response = await submitQuery(message);
+
+      const processingTime = ((Date.now() - startTime) / 1000).toFixed(1);
+
+      // Remove loading message and add AI response
+      const aiMessage = {
+        id: Date.now() + 1,
+        type: 'ai',
+        content: response.response,
+        timestamp: new Date(),
+        citations: response.cited_sources?.map(source => source.filename || source.source) || [],
+        processingTime: processingTime
+      };
+      setMessages(prev => prev.filter(msg => !msg.isLoading).concat(aiMessage));
+
+      // Update evidence data for right panel
+      const evidenceCards = (response.cited_sources || []).map((source, index) => ({
+        id: index,
+        filename: source.filename || source.source || 'Unknown',
+        timestamp: source.timestamp || 'Just now',
+        confidence: source.score || source.confidence || 0,
+        excerpt: source.content || source.text || '',
+        modality: source.modality || 'text'
+      }));
+
+      setEvidenceData({
+        confidence: Math.round(response.confidence_score || 0),
+        sources: response.cited_sources?.length || 0,
+        cards: evidenceCards
+      });
+
+    } catch (error) {
+      console.error('Query failed:', error);
+
+      // Determine error message based on error type
+      let errorContent = 'Sorry, I encountered an error processing your query.';
+      
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        errorContent = 'The query is taking longer than expected. The backend might still be processing. Please try a simpler query or wait a moment and try again.';
+      } else if (error.response) {
+        errorContent = `Error: ${error.response.data?.detail || error.response.statusText || 'Server error occurred'}`;
+      } else if (error.request) {
+        errorContent = 'Unable to reach the server. Please ensure the backend is running and try again.';
+      }
+
+      // Remove loading message and add error message
+      const errorMessage = {
+        id: Date.now() + 1,
+        type: 'ai',
+        content: errorContent,
+        timestamp: new Date(),
+        isError: true
+      };
+      setMessages(prev => prev.filter(msg => !msg.isLoading).concat(errorMessage));
+
+      // Clear evidence on error
+      setEvidenceData(null);
+    } finally {
+      setMessagesLoading(false);
+      setEvidenceLoading(false);
+    }
   };
 
-  const handleFileUpload = (files) => {
-    const newSources = Array.from(files).map((file, index) => ({
-      id: Date.now() + index,
-      name: file.name,
-      timestamp: 'Just now',
-      type: file.type.includes('pdf') ? 'pdf' : 'doc'
-    }));
-    setSources([...newSources, ...sources]);
+  const handleFileUpload = async (files) => {
+    const fileArray = Array.from(files);
+
+    // Add files to uploading state for progress tracking
+    const fileIds = fileArray.map(file => `${file.name}-${Date.now()}`);
+    setUploadingFiles(prev => new Set([...prev, ...fileIds]));
+
+    // Initialize progress for each file
+    const initialProgress = {};
+    fileIds.forEach(id => {
+      initialProgress[id] = { status: 'uploading', progress: 0, error: null };
+    });
+    setUploadProgress(prev => ({ ...prev, ...initialProgress }));
+
+    try {
+      if (fileArray.length === 1) {
+        // Single file upload
+        const file = fileArray[0];
+        const fileId = fileIds[0];
+
+        // Update progress to processing
+        setUploadProgress(prev => ({
+          ...prev,
+          [fileId]: { status: 'processing', progress: 50, error: null }
+        }));
+
+        const result = await uploadSingleFile(file, {
+          chunking_strategy: 'character',
+          chunk_size: 1000,
+          chunk_overlap: 200
+        });
+
+        // Update progress to completed
+        setUploadProgress(prev => ({
+          ...prev,
+          [fileId]: { status: 'completed', progress: 100, error: null }
+        }));
+
+        // Add to sources
+        const newSource = {
+          id: Date.now(),
+          name: file.name,
+          timestamp: 'Just uploaded',
+          type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'doc',
+          status: 'completed',
+          chunks: result.stored_chunks || 0,
+          modality: result.modality || 'text'
+        };
+        setSources(prev => [newSource, ...prev]);
+
+      } else {
+        // Batch upload
+        const results = await uploadBatchFiles(fileArray, {
+          chunking_strategy: 'character',
+          chunk_size: 1000,
+          chunk_overlap: 200
+        });
+
+        // Update progress for all files
+        fileIds.forEach((fileId, index) => {
+          const result = results[index];
+          setUploadProgress(prev => ({
+            ...prev,
+            [fileId]: {
+              status: 'completed',
+              progress: 100,
+              error: null
+            }
+          }));
+
+          // Add to sources
+          const file = fileArray[index];
+          const newSource = {
+            id: Date.now() + index,
+            name: file.name,
+            timestamp: 'Just uploaded',
+            type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'doc',
+            status: 'completed',
+            chunks: result?.stored_chunks || 0,
+            modality: result?.modality || 'text'
+          };
+          setSources(prev => [newSource, ...prev]);
+        });
+      }
+
+    } catch (error) {
+      console.error('Upload failed:', error);
+
+      // Update progress to error for all files
+      fileIds.forEach(fileId => {
+        setUploadProgress(prev => ({
+          ...prev,
+          [fileId]: {
+            status: 'error',
+            progress: 0,
+            error: error.message || 'Upload failed'
+          }
+        }));
+      });
+
+    } finally {
+      // Remove from uploading state after a delay
+      setTimeout(() => {
+        setUploadingFiles(prev => {
+          const newSet = new Set(prev);
+          fileIds.forEach(id => newSet.delete(id));
+          return newSet;
+        });
+      }, 2000);
+    }
   };
 
   // Resize handlers
@@ -150,6 +338,8 @@ export default function Dashboard() {
                 onFileUpload={handleFileUpload}
                 isLoading={sourcesLoading}
                 width={leftPanelWidth}
+                uploadProgress={uploadProgress}
+                uploadingFiles={uploadingFiles}
               />
               
               {/* Left Resize Handle */}

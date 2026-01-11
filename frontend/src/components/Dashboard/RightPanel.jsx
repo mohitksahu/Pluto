@@ -3,12 +3,18 @@ export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
 
   return (
     <aside className="flex-shrink-0 border-l border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 right-0 z-20 bg-[var(--bg-color,#000000)]" style={{ width: `${width}px` }}>
-      {/* Panel Header */}
-      <div className="flex items-center justify-between px-6 py-4">
-        <h2 className="text-base font-medium text-white">Evidence</h2>
+      {/* Panel Header with Confidence */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--card-border,#1f1f2e)]">
+        <h2 className="text-base font-medium text-white">Analysis</h2>
+        {hasEvidence && evidenceData.confidence !== undefined && (
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-[var(--secondary-text,#9ca3af)]">Confidence</span>
+            <span className="text-sm font-semibold text-pluto-purple">{evidenceData.confidence}%</span>
+          </div>
+        )}
       </div>
 
-      {/* Confidence Indicator */}
+      {/* Confidence Indicator - Only show when there's evidence */}
       {isLoading ? (
         <div className="px-6 mb-6">
           <div className="p-5 rounded-2xl bg-[var(--card-bg,#14141f)]/50 border border-[var(--card-border,#1f1f2e)]">
@@ -72,10 +78,10 @@ export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
               {/* Text */}
               <div className="flex-1">
                 <p className="text-sm font-medium text-white mb-1">
-                  {evidenceData.confidence >= 80 ? 'Strong Evidence' : evidenceData.confidence >= 60 ? 'Moderate Evidence' : 'Weak Evidence'}
+                  {evidenceData.confidence >= 80 ? 'High Confidence' : evidenceData.confidence >= 60 ? 'Moderate Confidence' : 'Low Confidence'}
                 </p>
                 <p className="text-xs text-[var(--secondary-text,#9ca3af)]">
-                  {evidenceData.confidence >= 80 ? 'High confidence in results' : evidenceData.confidence >= 60 ? 'Moderate confidence' : 'Limited confidence'}
+                  {evidenceData.confidence >= 80 ? 'Strong evidence alignment' : evidenceData.confidence >= 60 ? 'Moderate evidence support' : 'Limited evidence available'}
                 </p>
               </div>
             </div>
@@ -86,7 +92,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
       {/* Evidence Cards */}
       <div className="flex-1 overflow-y-auto px-6 space-y-3">
         <h3 className="text-xs font-medium text-[var(--secondary-text,#9ca3af)] uppercase tracking-wider mb-3">
-          Supporting Sources
+          Evidence Sources
         </h3>
         
         {isLoading ? (

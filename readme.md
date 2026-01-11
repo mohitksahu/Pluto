@@ -284,10 +284,41 @@ Graceful fallback when modalities are unavailable or services fail.
 
 ## Running the Frontend
 
+### Prerequisites
+- Backend running on `http://localhost:8000`
+- Node.js 18+ installed
+
+### Start Development Server
+
 ```bash
 cd frontend
-npm install
+npm install  # first time only
 npm run dev
+```
+
+Visit `http://localhost:5173` (or the port shown in terminal)
+
+### Test Backend Connection
+
+Before using the frontend, verify the backend connection:
+
+```bash
+cd frontend
+npm run test:connection
+```
+
+This will test:
+- Health endpoint (`/health`)
+- Query service (`/api/v1/query/health`)
+- Vector store (`/api/v1/vector/stats`)
+
+Expected output:
+```
+✓ Health Check: SUCCESS
+✓ Query Health: SUCCESS  
+✓ Vector Stats: SUCCESS
+
+✓ All tests passed! Backend is connected and ready.
 ```
 
 Access at `http://localhost:5173`
