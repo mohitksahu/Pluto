@@ -140,20 +140,39 @@ async def evaluate_evidence(retrieved_documents: List[Dict[str, Any]]) -> float:
     import asyncio
     
     if not retrieved_documents:
+        logger.warning("No documents to evaluate")
         return 0.0
     
     try:
-        # Simple heuristic: average similarity scores
-        scores = [doc.get('score', 0.5) for doc in retrieved_documents]
+        # Extract similarity scores (handle missing scores gracefully)
+        scores = []
+        for doc in retrieved_documents:
+            score = doc.get('score') or doc.get('similarity') or 0.4
+            scores.append(float(score))
+        
+        # Calculate average score
         avg_score = sum(scores) / len(scores) if scores else 0.0
         
-        # Boost if we have multiple sources
+        # Boost for multiple sources
         if len(retrieved_documents) >= 3:
-            avg_score = min(1.0, avg_score * 1.1)
+            avg_score = min(1.0, avg_score * 1.15)
+        elif len(retrieved_documents) >= 2:
+            avg_score = min(1.0, avg_score * 1.05)
         
-        logger.info(f"Evidence evaluation: {avg_score:.3f} from {len(retrieved_documents)} docs")
+        # Special boost for audio modality (self-identification is strong evidence)
+        audio_count = sum(1 for doc in retrieved_documents if doc.get('modality') == 'audio')
+        if audio_count > 0:
+            avg_score = min(1.0, avg_score * 1.1)
+            logger.info(f"🎤 Audio evidence boost applied ({audio_count} audio docs)")
+        
+        # Minimum score if any documents retrieved (let LLM decide final answer)
+        if len(retrieved_documents) > 0 and avg_score < 0.35:
+            avg_score = 0.35
+        
+        logger.info(f"Evidence evaluation: {avg_score:.3f} from {len(retrieved_documents)} docs (scores: {[f'{s:.2f}' for s in scores[:3]]})")
         return avg_score
         
     except Exception as e:
         logger.error(f"Evidence evaluation failed: {e}")
-        return 0.5  # Neutral score on error
+        # Return 0.3 instead of 0.5 to be more lenient
+        return 0.3 if retrieved_documents else 0.0

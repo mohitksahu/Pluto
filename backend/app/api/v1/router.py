@@ -3,7 +3,7 @@ API Router for version 1 endpoints
 """
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import ingest, query
+from app.api.v1.endpoints import ingest, query, vector
 
 # Create the main API router
 api_router = APIRouter()
@@ -19,4 +19,10 @@ api_router.include_router(
     query.router,
     prefix="/query",
     tags=["query"]
+)
+
+api_router.include_router(
+    vector.router,
+    prefix="/vector",
+    tags=["vector"]
 )

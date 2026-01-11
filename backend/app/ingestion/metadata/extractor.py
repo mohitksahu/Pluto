@@ -107,7 +107,8 @@ class MetadataExtractor:
                 'chunk_count': processing_result.get('total_chunks', 0),
                 'chunking_strategy': processing_result.get('chunking_strategy', 'unknown'),
                 'chunk_size': processing_result.get('chunk_size', 0),
-                'chunk_overlap': processing_result.get('chunk_overlap', 0)
+                'chunk_overlap': processing_result.get('chunk_overlap', 0),
+                'total_chars': processing_result.get('total_chars', 0)
             }
 
             # Add extraction metadata if available
@@ -116,16 +117,29 @@ class MetadataExtractor:
                 # If extraction is a list (e.g., image), use the first entry for modality/source_type
                 if isinstance(extraction, list) and extraction:
                     first = extraction[0]
-                    metadata.update({
-                        'extraction_modality': first.get('type'),
-                        'extraction_source_type': first.get('source_type', 'image'),
-                        'total_chars': len(first.get('ocr_text', '') or first.get('content', ''))
-                    })
+                    # Check if this is a PDF (has page_number), Audio (has start/end), or Image (has type)
+                    if 'page_number' in first:
+                        # PDF extraction
+                        metadata.update({
+                            'extraction_modality': 'text',
+                            'extraction_source_type': 'pdf'
+                        })
+                    elif 'start' in first and 'end' in first:
+                        # Audio extraction
+                        metadata.update({
+                            'extraction_modality': 'audio',
+                            'extraction_source_type': 'audio'
+                        })
+                    else:
+                        # Image extraction
+                        metadata.update({
+                            'extraction_modality': first.get('type'),
+                            'extraction_source_type': first.get('source_type', 'image')
+                        })
                 elif isinstance(extraction, dict):
                     metadata.update({
                         'extraction_modality': extraction.get('modality'),
-                        'extraction_source_type': extraction.get('source_type'),
-                        'total_chars': extraction.get('total_chars', 0)
+                        'extraction_source_type': extraction.get('source_type')
                     })
 
                 # Add modality-specific metadata
@@ -140,6 +154,14 @@ class MetadataExtractor:
                             'audio_duration': extraction.get('metadata', {}).get('duration', 0),
                             'audio_language': extraction.get('metadata', {}).get('language')
                         })
+                # Add metadata for audio list results (from Whisper segments)
+                elif isinstance(extraction, list) and extraction and 'start' in extraction[0]:
+                    first_segment = extraction[0]
+                    segment_metadata = first_segment.get('metadata', {})
+                    metadata.update({
+                        'audio_duration': segment_metadata.get('duration', 0),
+                        'audio_language': segment_metadata.get('language', 'unknown')
+                    })
 
             return metadata
 

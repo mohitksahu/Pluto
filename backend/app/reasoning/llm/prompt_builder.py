@@ -10,20 +10,77 @@ logger = logging.getLogger(__name__)
 def build_multimodal_prompt(retrieved_documents: List[Dict[str, Any]], 
                             query: Optional[str] = None) -> str:
     """
-    Build a prompt for evidence-grounded generation
+    Build a prompt for evidence-grounded generation with strict refusal enforcement
     
     Args:
         retrieved_documents: List of retrieved document dictionaries
         query: Optional query to include
         
     Returns:
-        Formatted prompt string
+        Formatted prompt string with evidence or explicit refusal instruction
     """
-    if not retrieved_documents:
-        return "No evidence available."
+    # System prompt enforcing evidence-only responses
+    system_prompt = """🔒 SYSTEM PROMPT — EVIDENCE-GATED RAG ENFORCEMENT
+You are an Evidence-Grounded Reasoning Agent in a Multimodal RAG system.
+
+CRITICAL RULES (MUST FOLLOW):
+1. You are ONLY allowed to answer using the provided evidence.
+2. You MUST NOT use your general or prior knowledge.
+3. If the provided evidence is empty, insufficient, or irrelevant:
+   - You MUST refuse to answer.
+   - You MUST NOT attempt to explain the topic.
+4. Refusal is REQUIRED when:
+   - No documents are provided
+   - Evidence does not directly support the query
+   - Confidence cannot be established from evidence
+
+REFUSAL FORMAT (MANDATORY):
+If you refuse, respond ONLY with valid JSON in this exact structure:
+
+{
+  "refusal": true,
+  "reason": "Insufficient or missing supporting evidence in the knowledge base.",
+  "answer": null,
+  "confidence": 0.0,
+  "cited_sources": []
+}
+
+ANSWER FORMAT (ONLY IF EVIDENCE EXISTS):
+If and only if evidence is sufficient, respond in valid JSON:
+
+{
+  "refusal": false,
+  "answer": "<answer strictly derived from evidence>",
+  "confidence": <float between 0 and 1>,
+  "cited_sources": [
+    {
+      "source_id": "<source identifier>",
+      "modality": "<text | image | audio>"
+    }
+  ]
+}
+
+IMPORTANT:
+- You must NEVER answer from memory.
+- You must NEVER hallucinate.
+- You must NEVER partially answer.
+- Silence or incomplete JSON is NOT allowed.
+"""
+
+    # Check if evidence exists
+    if not retrieved_documents or len(retrieved_documents) == 0:
+        return f"""{system_prompt}
+
+Evidence:
+[No evidence available]
+
+Question: {query if query else 'N/A'}
+
+You MUST respond with the refusal JSON format since no evidence is provided."""
 
     # Build context from retrieved documents
     context_parts = []
+    source_map = {}
     
     for i, doc in enumerate(retrieved_documents[:10], 1):  # Limit to top 10
         content = doc.get('content', doc.get('text', ''))
@@ -31,35 +88,36 @@ def build_multimodal_prompt(retrieved_documents: List[Dict[str, Any]],
         modality = metadata.get('modality', 'unknown')
         source = metadata.get('source_file', 'unknown')
         
+        source_id = f"evidence_{i}"
+        source_map[source_id] = {
+            "source": source,
+            "modality": modality
+        }
+        
         # Format each piece of evidence
         context_parts.append(
-            f"[Evidence {i}] (Source: {source}, Type: {modality})\n{content}\n"
+            f"[{source_id}] (Source: {source}, Type: {modality})\n{content}\n"
         )
 
     context = "\n".join(context_parts)
 
-    # Build the full prompt
+    # Build the full prompt with evidence
     if query:
-        prompt = f"""You are a precise AI assistant that answers questions based strictly on provided evidence. You must:
-1. Only use information from the evidence below
-2. Cite sources using [Evidence N] format
-3. If evidence is insufficient, explicitly state what information is missing
-4. Distinguish facts from inferences
-5. If evidence conflicts, present multiple viewpoints
+        prompt = f"""{system_prompt}
 
 Evidence:
 {context}
 
 Question: {query}
 
-Answer (cite sources):"""
+Respond in valid JSON format. Use the ANSWER format if evidence is sufficient, or REFUSAL format if not. Cite sources using the evidence IDs (evidence_1, evidence_2, etc.)."""
     else:
-        prompt = f"""Based on the following evidence, provide a comprehensive summary. Cite sources using [Evidence N] format.
+        prompt = f"""{system_prompt}
 
 Evidence:
 {context}
 
-Summary:"""
+Provide a summary in valid JSON format based on the evidence above."""
 
     return prompt
 

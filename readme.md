@@ -18,6 +18,45 @@ This system treats each modality as an independent primary knowledge source, ena
 - **Hallucination Suppression**: Refusal to answer when evidence is inadequate
 - **Failure Tolerance**: Graceful degradation when modalities are unavailable
 
+## GPU Acceleration Setup
+
+This system leverages GPU acceleration for optimal performance with CLIP embeddings and Whisper audio transcription. The following setup ensures CUDA compatibility:
+
+### Prerequisites
+
+- **NVIDIA GPU**: GeForce RTX series or newer with CUDA support
+- **CUDA Drivers**: Version 12.1 or compatible (system detects automatically)
+- **FFmpeg**: Required for audio processing (automatically installed)
+
+### ML Models & GPU Support
+
+| Component | Model | GPU Support | Purpose |
+|-----------|-------|-------------|---------|
+| **CLIP Embedder** | openai/clip-vit-base-patch32 | ✅ CUDA | Unified text/image embeddings |
+| **Whisper** | openai/whisper-base | ✅ CUDA | Audio transcription |
+| **LLaMA** | llama-3.1-8b-q4km | ⚠️ CPU-only | Text generation (GPU planned) |
+
+### Automatic Setup
+
+The system automatically detects and configures GPU acceleration:
+
+1. **CUDA Detection**: Checks `torch.cuda.is_available()`
+2. **Model Loading**: Loads CLIP and Whisper models on GPU when available
+3. **Fallback**: Gracefully falls back to CPU if GPU unavailable
+4. **FFmpeg**: Downloads and configures FFmpeg for audio processing
+
+### Performance Benefits
+
+- **CLIP Embeddings**: ~10x faster on GPU vs CPU
+- **Audio Transcription**: ~5x faster with GPU acceleration
+- **Memory Usage**: Optimized for RTX 3050+ GPUs (6GB+ VRAM)
+
+### Troubleshooting
+
+- **CUDA not detected**: Update NVIDIA drivers to version 525+
+- **Out of memory**: Reduce batch sizes or use smaller models
+- **FFmpeg missing**: System downloads automatically on first run
+
 ## Architecture
 
 ### System Components

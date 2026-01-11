@@ -119,14 +119,21 @@ class IngestionOrchestrator:
             }
 
             # Add embedding if not already present
-            if 'embedding' not in chunk:
+            if 'embedding' in chunk:
+                # Use pre-computed embedding (e.g., from image processor)
+                prepared_chunk['embedding'] = chunk['embedding']
+            else:
+                # Generate embedding for text content
                 content = prepared_chunk['content']
-                if content:
+                if content and content != '[IMAGE_VISUAL_EMBEDDING]':
                     try:
                         prepared_chunk['embedding'] = self.embeddings_manager.embed_text(content)
                     except Exception as e:
                         logger.error(f"Failed to embed chunk {i}: {e}")
                         continue
+                else:
+                    logger.warning(f"Skipping chunk {i}: no content or embedding")
+                    continue
 
             prepared.append(prepared_chunk)
 

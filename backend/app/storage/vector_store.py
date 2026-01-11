@@ -80,7 +80,7 @@ class VectorStore:
                 documents.append(chunk.get('content', chunk.get('text', '')))
 
             # Add to ChromaDB
-            self.chroma_client.collection.add(
+            self.chroma_client.add_documents(
                 embeddings=embeddings,
                 metadatas=metadatas,
                 ids=ids,
@@ -117,8 +117,8 @@ class VectorStore:
             query_embedding = self.embeddings_manager.embed_text(query_text)
 
             # Query ChromaDB
-            results = self.chroma_client.collection.query(
-                query_embeddings=[query_embedding],
+            results = self.chroma_client.query_documents(
+                query_embedding=query_embedding,
                 n_results=n_results,
                 where=filter_metadata
             )
@@ -141,12 +141,12 @@ class VectorStore:
         """
         try:
             # Query for documents from this source
-            results = self.chroma_client.collection.get(
+            results = self.chroma_client.get_documents(
                 where={"source_file": source_file}
             )
             
             if results and results['ids']:
-                self.chroma_client.collection.delete(ids=results['ids'])
+                self.chroma_client.delete_documents(ids=results['ids'])
                 count = len(results['ids'])
                 logger.info(f"Deleted {count} documents from source: {source_file}")
                 return count
@@ -160,7 +160,7 @@ class VectorStore:
     def get_stats(self) -> Dict[str, Any]:
         """Get vector store statistics"""
         try:
-            count = self.chroma_client.collection.count()
+            count = self.chroma_client.get_document_count()
             
             return {
                 "total_documents": count,

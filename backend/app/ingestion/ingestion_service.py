@@ -81,7 +81,7 @@ class IngestionService:
 
             # Handle different extraction result formats
             if isinstance(extraction_result, list) and extraction_result:
-                # Check if this is a PDF (list of page dicts) or image (list of entries)
+                # Check if this is a PDF, Audio, or Image (list of entries)
                 first_item = extraction_result[0]
                 if 'page_number' in first_item:
                     # PDF: aggregate all page text
@@ -90,8 +90,57 @@ class IngestionService:
                     metadata = first_item.get('metadata', {})
                     source_type = 'pdf'
                     total_chars = len(content)
+                elif 'start' in first_item and 'end' in first_item:
+                    # Audio: aggregate all transcription segments
+                    content = ' '.join(segment.get('text', '') for segment in extraction_result if segment.get('text', '').strip())
+                    modality = 'audio'
+                    metadata = first_item.get('metadata', {})
+                    source_type = 'audio'
+                    total_chars = len(content)
+                elif 'type' in first_item and first_item['type'] in ['visual', 'ocr']:
+                    # Image: create chunks directly from processor results (already have embeddings)
+                    # This handles both visual-only and visual+OCR images
+                    chunks = []
+                    for idx, entry in enumerate(extraction_result):
+                        entry_type = entry.get('type', 'visual')
+                        ocr_text = entry.get('ocr_text', '')
+                        
+                        # Create chunk with pre-computed embedding
+                        chunk = {
+                            'content': ocr_text if entry_type == 'ocr' and ocr_text else '[IMAGE_VISUAL_EMBEDDING]',
+                            'embedding': entry.get('embedding'),
+                            'modality': 'image',
+                            'source_type': 'image',
+                            'chunk_index': idx,
+                            'total_chars': len(ocr_text) if ocr_text else 0,
+                            'metadata': {
+                                'source_file': str(file_path),
+                                'extraction_type': entry_type,
+                                'ocr_confidence': entry.get('ocr_confidence', 0),
+                                **entry.get('metadata', {})
+                            }
+                        }
+                        chunks.append(chunk)
+                    
+                    # Return early for images with direct chunks
+                    result = {
+                        'file_path': str(file_path),
+                        'file_name': file_path.name,
+                        'file_size': file_path.stat().st_size,
+                        'processor_type': type(processor).__name__,
+                        'extraction_result': extraction_result,
+                        'chunks': chunks,
+                        'total_chunks': len(chunks),
+                        'chunking_strategy': 'direct',  # Images use direct embedding
+                        'chunk_size': 0,
+                        'chunk_overlap': 0,
+                        'total_chars': sum(chunk.get('total_chars', 0) for chunk in chunks),
+                        'status': 'success'
+                    }
+                    logger.info(f"Successfully processed {file_path.name}: {len(chunks)} image chunks created")
+                    return result
                 else:
-                    # Image: use first entry for chunking
+                    # Other image formats (fallback to OCR text extraction)
                     main_result = extraction_result[0]
                     content = main_result.get('ocr_text', '') or main_result.get('content', '')
                     modality = main_result.get('type', 'image')
@@ -133,6 +182,7 @@ class IngestionService:
                 'chunking_strategy': chunking_strategy,
                 'chunk_size': chunk_size,
                 'chunk_overlap': chunk_overlap,
+                'total_chars': total_chars,
                 'status': 'success'
             }
 

@@ -2,44 +2,52 @@
 Refusal node for the LangGraph workflow
 """
 import logging
+import json
 from typing import Dict, Any
 from app.graph.state import GraphState
-from app.reasoning.hallucination.refusal_engine import RefusalEngine
 
 logger = logging.getLogger(__name__)
 
 
 class RefusalNode:
-    """Node responsible for generating refusal responses"""
+    """Node responsible for generating refusal responses in evidence-gated RAG"""
 
     def __init__(self):
-        self.refusal_engine = RefusalEngine()
+        pass
 
-    def process(self, state: GraphState) -> Dict[str, Any]:
-        """Process the refusal step"""
+    async def run(self, state: GraphState) -> GraphState:
+        """Generate structured refusal response when evidence is insufficient"""
         try:
-            logger.info(f"Generating refusal for query: {state.query[:50]}...")
+            logger.info(f"Generating refusal for query: {state.get('query', '')[:50]}...")
 
-            # Generate appropriate refusal message
-            refusal_reason = state.refusal_reason or "insufficient_evidence"
-            refusal_message = self.refusal_engine.generate_refusal(
-                query=state.query,
-                evidence=state.evidence_texts,
-                reason=refusal_reason
-            )
+            # Determine refusal reason
+            retrieved_docs = state.get('retrieved_documents', [])
+            if not retrieved_docs or len(retrieved_docs) == 0:
+                reason = "No supporting evidence found in the knowledge base."
+            else:
+                reason = "Insufficient or irrelevant evidence to answer the query confidently."
 
-            state.generated_response = refusal_message
+            # Structured refusal response (matches LLM JSON format)
+            refusal_response = {
+                "refusal": True,
+                "reason": reason,
+                "answer": None,
+                "confidence": 0.0,
+                "cited_sources": []
+            }
 
-            # Set notification if not already set
-            if not state.needs_notification:
-                state.needs_notification = True
-                state.notification_type = "refusal"
+            # Set state with refusal message
+            state['final_response'] = reason
+            state['confidence_score'] = 0.0
+            state['cited_sources'] = []
+            state['evidence_sufficient'] = False
 
-            logger.info(f"Refusal generated: {refusal_reason}")
-
-            return state.dict()
+            logger.info(f"Refusal generated: {reason}")
+            return state
 
         except Exception as e:
             logger.error(f"Refusal generation failed: {e}")
-            state.generated_response = f"I apologize, but I cannot provide an answer to your query due to a system error. Please try again later."
-            return state.dict()
+            state['final_response'] = "Unable to process query due to insufficient evidence."
+            state['confidence_score'] = 0.0
+            state['cited_sources'] = []
+            return state

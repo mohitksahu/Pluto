@@ -46,8 +46,9 @@ class MultimodalRetrievalStrategy:
         keep_indices = [i for i, sim in enumerate(similarities) if sim >= self.similarity_threshold]
 
         if not keep_indices:
-            # If no results meet threshold, keep top result
-            keep_indices = [0]
+            # If no results meet threshold, keep top 3 results for diversity
+            keep_indices = list(range(min(3, len(similarities))))
+            logger.warning(f"No results met threshold {self.similarity_threshold}, keeping top {len(keep_indices)}")
 
         filtered_results = {
             "documents": [[results["documents"][0][i] for i in keep_indices]],

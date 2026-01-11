@@ -14,10 +14,11 @@ python-multipart>=0.0.6
 pytesseract>=0.3.10
 openai-whisper
 
-# Embeddings and ML (loosened for compatibility)
-torch>=2.0.0
-torchaudio>=2.0.0
-torchvision>=0.15.0
+# Embeddings and ML (CUDA versions for GPU acceleration)
+# CUDA 12.1 versions (recommended for your system with CUDA 13.1 drivers)
+torch==2.1.0+cu121 --index-url https://download.pytorch.org/whl/cu121
+torchaudio==2.1.0+cu121 --index-url https://download.pytorch.org/whl/cu121
+torchvision==0.16.0+cu121 --index-url https://download.pytorch.org/whl/cu121
 transformers>=4.30.0
 sentence-transformers>=2.2.0
 

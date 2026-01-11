@@ -55,7 +55,7 @@ class Settings(BaseSettings):
 
     # Retrieval Configuration
     max_retrieval_results: int = Field(10, env="MAX_RETRIEVAL_RESULTS")
-    similarity_threshold: float = Field(0.7, env="SIMILARITY_THRESHOLD")
+    similarity_threshold: float = Field(0.5, env="SIMILARITY_THRESHOLD")  # Lower for better recall on named entities
     reranking_enabled: bool = Field(True, env="RERANKING_ENABLED")
 
     # LLM Configuration

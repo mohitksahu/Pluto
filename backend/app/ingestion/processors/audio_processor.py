@@ -43,7 +43,11 @@ class AudioProcessor:
         try:
             logger.info(f"Processing audio: {file_path}")
             self._load_model()
-            result = self.model.transcribe(str(file_path))
+            # Use absolute path and ensure it exists
+            audio_path = file_path.resolve()
+            if not audio_path.exists():
+                raise FileNotFoundError(f"Audio file not found: {audio_path}")
+            result = self.model.transcribe(str(audio_path))
             metadata = {
                 'duration': result.get('duration', 0),
                 'language': result.get('language', 'unknown'),
@@ -134,7 +138,8 @@ class AudioProcessor:
 
             # Try to get duration using whisper (loads model)
             self._load_model()
-            audio = whisper.load_audio(str(file_path))
+            audio_path = file_path.resolve()
+            audio = whisper.load_audio(str(audio_path))
             duration = len(audio) / whisper.audio.SAMPLE_RATE
 
             return {

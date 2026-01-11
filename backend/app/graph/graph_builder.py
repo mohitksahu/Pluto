@@ -13,7 +13,7 @@ from app.graph.nodes.query_analysis_node import QueryAnalysisNode
 from app.graph.nodes.retrieval_node import RetrievalNode
 from app.graph.nodes.evidence_evaluation_node import EvidenceEvaluationNode
 from app.graph.nodes.generation_node import GenerationNode
-# from app.graph.nodes.refusal_node import RefusalNode
+from app.graph.nodes.refusal_node import RefusalNode
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ class GraphBuilder:
             "retrieval": RetrievalNode(),
             "evidence_evaluation": EvidenceEvaluationNode(),
             "generation": GenerationNode(),
-            # "refusal": RefusalNode(),
+            "refusal": RefusalNode(),  # Enabled for evidence-gated RAG
         }
 
     def build_graph(self):
@@ -77,11 +77,13 @@ class GraphBuilder:
             self._route_after_evidence,
             {
                 "generation": "generation",
-                # "refusal": "refusal"
+                "refusal": "refusal"
             }
         )
         # generation -> end
         self.graph.add_edge("generation", END)
+        # refusal -> end
+        self.graph.add_edge("refusal", END)
 
 
     def _route_after_evidence(self, state: GraphState) -> str:

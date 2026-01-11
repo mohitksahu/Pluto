@@ -50,11 +50,20 @@ class LlamaClient:
                 prompt,
                 max_tokens=max_tokens,
                 temperature=settings.temperature,
-                stop=["\n\n", "###"],  # Common stop sequences
+                stop=["}\n\n", "```\n"],  # Stop after JSON completion
                 echo=False
             )
 
             generated_text = response["choices"][0]["text"].strip()
+            # Ensure JSON completion if it ends with }
+            if generated_text.endswith('}'):
+                return generated_text
+            # Try to fix incomplete JSON
+            elif '{' in generated_text and not generated_text.endswith('}'):
+                # Find the last complete } 
+                last_brace = generated_text.rfind('}')
+                if last_brace > 0:
+                    return generated_text[:last_brace+1]
             return generated_text
         except Exception as e:
             logger.error(f"Failed to generate response: {e}")
