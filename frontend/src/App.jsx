@@ -9,6 +9,7 @@ import NotFound from './pages/NotFound';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import About from './pages/about';
+import NewPlanet from './pages/NewPlanet';
 
 function App() {
   return (
@@ -24,6 +25,7 @@ function App() {
             <Route path="/query" element={<Query />} />
             <Route path="/ingest" element={<Ingest />} />
             <Route path="/results" element={<Results />} />
+            <Route path="/newplanet" element={<NewPlanet />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
       </div>

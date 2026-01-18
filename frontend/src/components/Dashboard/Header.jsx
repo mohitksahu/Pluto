@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 export default function Header({ user }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const navigate = useNavigate();
 
   const getUserInitial = () => {
     if (!user) return '?';
@@ -40,17 +42,32 @@ export default function Header({ user }) {
 
   return (
     <header className="h-16 flex items-center justify-between px-8 border-b border-[var(--card-border,#1f1f2e)]">
-      {/* Logo */}
-      <div className="flex items-center">
-        <h1 className="text-2xl font-medium tracking-tight">
-          <span className="text-[var(--text-color)]">PLUTO<span className="text-pluto-purple">.</span></span>
-        </h1>
+      {/* Back Button and Logo */}
+      <div className="flex items-center gap-4">
+        <button
+          onClick={() => navigate('/')}
+          className="p-2 rounded-xl hover:bg-[var(--card-bg,#14141f)] transition-all duration-200 text-[var(--secondary-text,#9ca3af)] hover:text-white"
+          aria-label="Back to home"
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </button>
+        
+        <div className="flex items-center">
+          <h1 className="text-2xl font-medium tracking-tight">
+            <span className="text-[var(--text-color)]">PLUTO<span className="text-pluto-purple">.</span></span>
+          </h1>
+        </div>
       </div>
 
       {/* Right Icons */}
       <div className="flex items-center gap-4">
         {/* New Notebook Button */}
-        <button className="py-2 px-4 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark text-white text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-lg shadow-pluto-purple/20 hover:shadow-pluto-purple/40">
+        <button 
+          className="py-2 px-4 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark text-white text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-lg shadow-pluto-purple/20 hover:shadow-pluto-purple/40"
+          onClick={() => navigate('/newplanet')}
+        >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
           </svg>
