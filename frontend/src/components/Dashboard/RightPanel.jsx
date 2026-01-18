@@ -1,17 +1,20 @@
-export default function RightPanel({ evidenceData, isLoading, width = 300 }) {
+export default function RightPanel({ evidenceData, isLoading, width = 300, onTogglePanel }) {
   const hasEvidence = evidenceData && evidenceData.cards && evidenceData.cards.length > 0;
 
   return (
     <aside className="flex-shrink-0 border-l border-t border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 right-0 z-20 bg-[var(--bg-color,#000000)] overflow-y-auto h-full" style={{ width: `${width}px` }}>
       {/* Panel Header with Confidence */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--card-border,#1f1f2e)]">
+      <div className="panel-header flex items-center justify-between px-6 py-4">
         <h2 className="text-base font-medium text-white">Analysis</h2>
-        {hasEvidence && evidenceData.confidence !== undefined && (
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-[var(--secondary-text,#9ca3af)]">Confidence</span>
-            <span className="text-sm font-semibold text-pluto-purple">{evidenceData.confidence}%</span>
-          </div>
-        )}
+        <button
+          onClick={onTogglePanel}
+          className="p-2 rounded-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200 shadow-sm"
+          aria-label="Toggle analysis panel"
+        >
+          <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </div>
 
       {/* Confidence Indicator - Only show when there's evidence */}

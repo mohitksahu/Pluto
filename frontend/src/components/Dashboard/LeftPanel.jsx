@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260, uploadProgress = {}, uploadingFiles = new Set(), chatHistory = [], onLoadChat, onNewChat }) {
+export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260, uploadProgress = {}, uploadingFiles = new Set(), chatHistory = [], onLoadChat, onNewChat, onTogglePanel }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -73,15 +73,17 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
   return (
     <aside className="flex-shrink-0 border-r border-t border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 left-0 z-20 bg-[var(--bg-color,#000000)] overflow-y-auto h-full" style={{ width: `${width}px` }}>
       {/* Panel Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--card-border,#1f1f2e)]">
-        <h2 className="text-base font-medium text-white">Sources</h2>
+      <div className="panel-header flex items-center justify-between px-6 py-4">
         <button
-          onClick={onNewChat}
-          className="text-sm text-pluto-purple hover:text-pluto-purple-light transition-colors"
-          title="New Chat"
+          onClick={onTogglePanel}
+          className="p-2 rounded-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200 shadow-sm"
+          aria-label="Toggle sources panel"
         >
-          +
+          <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
         </button>
+        <h2 className="text-base font-medium text-white text-center flex-1">Sources</h2>
       </div>
 
       {/* Chat History Section */}

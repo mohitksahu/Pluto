@@ -60,7 +60,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
       transition-all duration-300
     `}>
       {/* Page Title Header with Status Badge */}
-      <div className="px-6 pt-4 pb-3 border-b border-[var(--card-border,#1f1f2e)]">
+      <div className="px-6 pt-6 pb-3 border-b border-[var(--card-border,#1f1f2e)]">
         <div className="flex items-center justify-between gap-4">
           <div className="flex-1 min-w-0 flex items-center gap-3">
             <h1 className="text-lg font-medium text-[var(--text-color)] truncate">
