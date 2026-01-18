@@ -63,7 +63,11 @@ export default function Header({ user }) {
 
       {/* Right Icons */}
       <div className="flex items-center gap-4">
-        {/* New Notebook Button */}
+        {/* New Planet Button */}
+        {/* TODO: Implement navigation logic */}
+        {/* Clicking this button should: */}
+        {/*   1. Save the current workspace state */}
+        {/*   2. Navigate to a new empty dashboard instance */}
         <button 
           className="py-2 px-4 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark text-white text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-lg shadow-pluto-purple/20 hover:shadow-pluto-purple/40"
           onClick={() => navigate('/newplanet')}

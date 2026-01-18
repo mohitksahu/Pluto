@@ -12,7 +12,7 @@ export default function Dashboard() {
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [sources, setSources] = useState([]);
   const [sourcesLoading, setSourcesLoading] = useState(false);
-  const [pageName, setPageName] = useState('Untitled page');
+  const [pageName, setPageName] = useState('Untitled Planet');
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [evidenceData, setEvidenceData] = useState(null);

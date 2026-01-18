@@ -60,26 +60,38 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
       ${isMobile ? 'mx-4' : leftPanelOpen ? 'ml-6 mr-6' : rightPanelOpen ? 'ml-6 mr-6' : 'mx-6'}
       transition-all duration-300
     `}>
-      {/* Page Title Header */}
+      {/* Page Title Header with Status Badge */}
       <div className="px-6 pt-4 pb-3 border-b border-[var(--card-border,#1f1f2e)]">
-        {isEditingTitle ? (
-          <input
-            ref={titleInputRef}
-            type="text"
-            value={tempTitle}
-            onChange={(e) => setTempTitle(e.target.value)}
-            onBlur={handleTitleBlur}
-            onKeyDown={handleTitleKeyDown}
-            className="text-lg font-medium bg-transparent border-none outline-none text-[var(--text-color)] w-full pl-6"
-          />
-        ) : (
-          <button
-            onClick={handleTitleClick}
-            className="text-lg font-medium text-left hover:opacity-80 transition-opacity duration-200"
-          >
-            <span className="text-[var(--text-color)]">{pageName}</span>
-          </button>
-        )}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            {isEditingTitle ? (
+              <input
+                ref={titleInputRef}
+                type="text"
+                value={tempTitle}
+                onChange={(e) => setTempTitle(e.target.value)}
+                onBlur={handleTitleBlur}
+                onKeyDown={handleTitleKeyDown}
+                className="text-lg font-medium bg-transparent border-none outline-none text-[var(--text-color)] w-full"
+              />
+            ) : (
+              <button
+                onClick={handleTitleClick}
+                className="text-lg font-medium text-left hover:opacity-80 transition-opacity duration-200 truncate block"
+              >
+                <span className="text-[var(--text-color)]">{pageName}</span>
+              </button>
+            )}
+          </div>
+          
+          {/* Status Badge */}
+          <div className="flex-shrink-0">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--card-bg,#14141f)]/50 border border-pluto-purple/20">
+              <span className="w-1.5 h-1.5 rounded-full bg-pluto-purple animate-pulse"></span>
+              <span className="text-xs font-medium text-pluto-purple/90">Offline RAG Active</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Messages Area */}
