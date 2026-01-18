@@ -32,10 +32,12 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
   };
 
   const handleRenameSubmit = () => {
-    if (tempTitle.trim()) {
-      onPageNameChange(tempTitle.trim());
+    const newName = tempTitle.trim();
+    // Only allow storing with new names (not "Untitled Planet")
+    if (newName && newName !== 'Untitled Planet') {
+      onPageNameChange(newName);
+      setIsRenameDialogOpen(false);
     }
-    setIsRenameDialogOpen(false);
   };
 
   const handleRenameCancel = () => {
@@ -246,7 +248,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
           <DialogHeader>
             <DialogTitle>Rename Page</DialogTitle>
             <DialogDescription>
-              Enter a new name for this page. This will be saved in your chat history.
+              Enter a new name for this page. Names must be different from "Untitled Planet" to be saved.
             </DialogDescription>
           </DialogHeader>
           <div className="px-8 pb-8">
@@ -281,7 +283,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                 </button>
                 <button
                   onClick={handleRenameSubmit}
-                  disabled={!tempTitle.trim()}
+                  disabled={!tempTitle.trim() || tempTitle.trim() === 'Untitled Planet'}
                   className="px-4 py-2.5 text-sm font-medium text-white bg-pluto-purple rounded-lg hover:bg-pluto-purple-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   Rename

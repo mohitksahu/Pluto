@@ -56,6 +56,10 @@ const NewPlanet = () => {
   const sectionsRef = useRef([]);
   const [showAll, setShowAll] = useState(false);
   const [planetHistory, setPlanetHistory] = useState([]);
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [renamingPlanet, setRenamingPlanet] = useState(null);
+  const [newName, setNewName] = useState("");
+  const menuRef = useRef(null);
 
   useEffect(() => {
     // Load planet history from localStorage
@@ -77,7 +81,19 @@ const NewPlanet = () => {
       if (section) observer.observe(section);
     });
 
-    return () => observer.disconnect();
+    // Handle clicks outside menu to close it
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setOpenMenuId(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
   const addToRefs = (el) => {
@@ -89,6 +105,43 @@ const NewPlanet = () => {
   const handlePlanetClick = (planet) => {
     // Navigate to dashboard with planet data
     navigate("/dashboard", { state: { loadPlanet: planet } });
+  };
+
+  const handleMenuClick = (e, planetId) => {
+    e.stopPropagation();
+    setOpenMenuId(openMenuId === planetId ? null : planetId);
+  };
+
+  const handleDeletePlanet = (planetId) => {
+    const updatedHistory = planetHistory.filter(planet => planet.id !== planetId);
+    setPlanetHistory(updatedHistory);
+    localStorage.setItem('planetHistory', JSON.stringify(updatedHistory));
+    setOpenMenuId(null);
+  };
+
+  const handleRenamePlanet = (planet) => {
+    setRenamingPlanet(planet);
+    setNewName(planet.name);
+    setOpenMenuId(null);
+  };
+
+  const handleRenameSubmit = () => {
+    if (newName.trim() && newName.trim() !== 'Untitled Planet') {
+      const updatedHistory = planetHistory.map(planet =>
+        planet.id === renamingPlanet.id
+          ? { ...planet, name: newName.trim() }
+          : planet
+      );
+      setPlanetHistory(updatedHistory);
+      localStorage.setItem('planetHistory', JSON.stringify(updatedHistory));
+    }
+    setRenamingPlanet(null);
+    setNewName("");
+  };
+
+  const handleRenameCancel = () => {
+    setRenamingPlanet(null);
+    setNewName("");
   };
 
   const formatDate = (dateString) => {
@@ -130,9 +183,76 @@ const NewPlanet = () => {
           >
             <div className="card-top">
               <div className="initials">🌍</div>
-              <div className="menu">💾</div>
+              <div className="menu-container" ref={openMenuId === planet.id ? menuRef : null}>
+                <button
+                  className="menu-button"
+                  onClick={(e) => handleMenuClick(e, planet.id)}
+                >
+                  ⋮
+                </button>
+                {openMenuId === planet.id && (
+                  <div className="dropdown-menu">
+                    <button
+                      className="dropdown-item"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRenamePlanet(planet);
+                      }}
+                    >
+                      ✏️ Rename
+                    </button>
+                    <button
+                      className="dropdown-item delete"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeletePlanet(planet.id);
+                      }}
+                    >
+                      🗑️ Delete
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-            <h3>{planet.name}</h3>
+            {renamingPlanet?.id === planet.id ? (
+              <div className="rename-input-container">
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleRenameSubmit();
+                    if (e.key === 'Escape') handleRenameCancel();
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="rename-input"
+                  autoFocus
+                />
+                <div className="rename-actions">
+                  <button
+                    className="rename-btn save"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRenameSubmit();
+                    }}
+                    disabled={!newName.trim() || newName.trim() === 'Untitled Planet'}
+                  >
+                    ✓
+                  </button>
+                  <button
+                    className="rename-btn cancel"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRenameCancel();
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <h3>{planet.name}</h3>
+            )}
             <span className="meta">
               {formatDate(planet.timestamp)} · {planet.sources} source{planet.sources !== 1 ? 's' : ''} · {planet.messages.length} message{planet.messages.length !== 1 ? 's' : ''}
             </span>
