@@ -49,14 +49,29 @@ export default function Dashboard() {
   // Responsive panel handling
   React.useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
-      if (mobile) {
+      const width = window.innerWidth;
+      
+      if (width < 640) {
+        // Small screens: panels closed
+        setIsMobile(true);
         setLeftPanelOpen(false);
         setRightPanelOpen(false);
-      } else {
+        setLeftPanelWidth(200);
+        setRightPanelWidth(250);
+      } else if (width < 1024) {
+        // Medium screens (tablets): panels open but narrower
+        setIsMobile(false);
         setLeftPanelOpen(true);
         setRightPanelOpen(true);
+        setLeftPanelWidth(220);
+        setRightPanelWidth(260);
+      } else {
+        // Large screens: panels open with full width
+        setIsMobile(false);
+        setLeftPanelOpen(true);
+        setRightPanelOpen(true);
+        setLeftPanelWidth(260);
+        setRightPanelWidth(300);
       }
     };
 
@@ -304,12 +319,26 @@ export default function Dashboard() {
     if (!containerRef.current) return;
 
     const containerRect = containerRef.current.getBoundingClientRect();
+    const screenWidth = window.innerWidth;
+
+    // Responsive resize limits
+    let minWidth, maxWidth;
+    if (screenWidth < 640) {
+      minWidth = 150;
+      maxWidth = 250;
+    } else if (screenWidth < 1024) {
+      minWidth = 180;
+      maxWidth = 350;
+    } else {
+      minWidth = 200;
+      maxWidth = 500;
+    }
 
     if (isResizingLeft) {
-      const newWidth = Math.max(150, Math.min(500, e.clientX - containerRect.left));
+      const newWidth = Math.max(minWidth, Math.min(maxWidth, e.clientX - containerRect.left));
       setLeftPanelWidth(newWidth);
     } else if (isResizingRight) {
-      const newWidth = Math.max(150, Math.min(500, containerRect.right - e.clientX));
+      const newWidth = Math.max(minWidth, Math.min(maxWidth, containerRect.right - e.clientX));
       setRightPanelWidth(newWidth);
     }
   };
@@ -437,19 +466,6 @@ export default function Dashboard() {
 
         <div ref={containerRef} className="flex-1 flex overflow-hidden relative panel-layout h-full">
           
-          {/* Left Toggle Button */}
-          <div className="absolute left-4 top-4 z-30">
-            <button
-              onClick={() => setLeftPanelOpen(!leftPanelOpen)}
-              className="p-2 rounded-r-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200"
-              aria-label="Toggle sources panel"
-            >
-              <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-          </div>
-
           {/* Left Panel - Sources */}
           {leftPanelOpen && (
             <>
@@ -463,6 +479,7 @@ export default function Dashboard() {
                 chatHistory={chatHistory}
                 onLoadChat={loadChat}
                 onNewChat={createNewChat}
+                onTogglePanel={() => setLeftPanelOpen(!leftPanelOpen)}
               />
               
               {/* Left Resize Handle */}
@@ -475,6 +492,19 @@ export default function Dashboard() {
                 </div>
               )}
             </>
+          )}
+
+          {/* Left Panel Toggle Button - When closed */}
+          {!leftPanelOpen && (
+            <button
+              onClick={() => setLeftPanelOpen(!leftPanelOpen)}
+              className="absolute left-2 top-20 z-30 p-2 rounded-r-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200 shadow-sm"
+              aria-label="Toggle sources panel"
+            >
+              <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
           )}
 
           {/* Center Panel - Main Workspace */}
@@ -506,22 +536,23 @@ export default function Dashboard() {
                 evidenceData={evidenceData}
                 isLoading={evidenceLoading}
                 width={rightPanelWidth}
+                onTogglePanel={() => setRightPanelOpen(!rightPanelOpen)}
               />
             </>
           )}
 
-          {/* Right Toggle Button */}
-          <div className="absolute right-4 top-4 z-30">
+          {/* Right Panel Toggle Button - When closed */}
+          {!rightPanelOpen && (
             <button
               onClick={() => setRightPanelOpen(!rightPanelOpen)}
-              className="p-2 rounded-l-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200"
-              aria-label="Toggle evidence panel"
+              className="absolute right-2 top-20 z-30 p-2 rounded-l-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200 shadow-sm"
+              aria-label="Toggle analysis panel"
             >
               <svg className="w-4 h-4 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
             </button>
-          </div>
+          )}
 
         </div>
       </div>

@@ -210,7 +210,7 @@ textarea:focus-visible {
   border: 2px solid var(--background, #0a0a0f);
   border-radius: 50%;
   cursor: col-resize;
-  opacity: 0;
+  opacity: 1;
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
@@ -218,9 +218,9 @@ textarea:focus-visible {
 }
 
 .resize-handle-button::before {
-  content: '⋮⋮';
+  content: '↔';
   color: var(--background, #0a0a0f);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
   line-height: 1;
 }
@@ -242,4 +242,57 @@ body.resizing {
 
 body.resizing * {
   user-select: none;
+}
+
+/* Panel Toggle Buttons - Responsive positioning */
+.panel-toggle-button {
+  position: absolute;
+  z-index: 30;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.panel-toggle-button:hover {
+  transform: scale(1.05);
+}
+
+/* Ensure panel headers have proper spacing */
+aside .panel-header {
+  padding-top: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--card-border, #1f1f2e);
+  position: sticky;
+  top: 0;
+  background: var(--bg-color, #000000);
+  z-index: 10;
+  margin-top: 0;
+}
+
+/* Panel content spacing to account for toggle buttons */
+aside {
+  padding-top: 0;
+}
+
+/* Mobile responsiveness for toggle buttons */
+@media (max-width: 767px) {
+  .panel-toggle-button {
+    top: 16px !important;
+  }
+}
+
+/* Ensure proper stacking context */
+.panel-layout {
+  position: relative;
+}
+
+.panel-layout > aside {
+  position: relative;
+  z-index: 20;
+}
+
+/* Floating toggle buttons for closed panels */
+.panel-layout > button {
+  position: absolute;
+  top: 80px;
+  z-index: 25;
 }
