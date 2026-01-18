@@ -56,8 +56,8 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
 
   return (
     <main className={`
-      flex-1 flex flex-col 
-      ${isMobile ? 'mx-4' : leftPanelOpen ? 'ml-6 mr-6' : rightPanelOpen ? 'ml-6 mr-6' : 'mx-6'}
+      flex-1 flex flex-col h-full border border-[var(--card-border,#1f1f2e)] bg-[var(--card-bg,#14141f)]/30
+      ${isMobile ? 'mx-2' : leftPanelOpen ? 'ml-3 mr-3' : rightPanelOpen ? 'ml-3 mr-3' : 'mx-3'}
       transition-all duration-300
     `}>
       {/* Page Title Header with Status Badge */}

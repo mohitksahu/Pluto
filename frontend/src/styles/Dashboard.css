@@ -44,6 +44,69 @@ body {
   background: #2a2a3e;
 }
 
+/* Panel Scrolling */
+aside {
+  scroll-behavior: smooth;
+}
+
+/* Ensure panels can scroll independently */
+aside::-webkit-scrollbar {
+  width: 6px;
+}
+
+aside::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+aside::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+}
+
+aside::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Complete Layout Borders */
+.dashboard-container {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: var(--bg-color, #000000);
+}
+
+/* Panel Layout Completion */
+.panel-layout {
+  display: flex;
+  flex: 1;
+  height: auto;
+  overflow: hidden;
+}
+
+/* Ensure all panels have consistent borders */
+aside {
+  border-top: 1px solid var(--card-border, #1f1f2e);
+}
+
+/* Header completion */
+header {
+  flex-shrink: 0;
+}
+
+/* Center panel completion */
+main {
+  border-bottom: 1px solid var(--card-border, #1f1f2e);
+  border-left: 1px solid var(--card-border, #1f1f2e);
+  border-right: 1px solid var(--card-border, #1f1f2e);
+}
+
+/* Ensure panels close properly */
+aside {
+  border-bottom: 1px solid var(--card-border, #1f1f2e);
+}
+
 /* Glassmorphism Effect */
 .glass-effect {
   background: rgba(20, 20, 31, 0.7);
@@ -125,29 +188,50 @@ textarea:focus-visible {
   position: relative;
   z-index: 10;
   cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  transition: background-color 0.2s ease;
 }
 
-.resize-handle:hover,
-.resize-handle.active {
+.resize-handle:hover {
   background-color: var(--card-border, #1f1f2e);
 }
 
-.resize-handle::before {
-  content: '';
+.resize-handle-button {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 50%;
   left: 50%;
-  width: 2px;
-  background-color: var(--card-border, #1f1f2e);
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  background-color: var(--primary, #6366f1);
+  border: 2px solid var(--background, #0a0a0f);
+  border-radius: 50%;
+  cursor: col-resize;
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.resize-handle:hover::before,
-.resize-handle.active::before {
+.resize-handle-button::before {
+  content: '⋮⋮';
+  color: var(--background, #0a0a0f);
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 1;
+}
+
+.resize-handle:hover .resize-handle-button {
   opacity: 1;
+}
+
+.resize-handle-button:hover {
+  background-color: var(--primary-hover, #5855eb);
+  transform: translate(-50%, -50%) scale(1.1);
 }
 
 /* Prevent text selection during resize */
