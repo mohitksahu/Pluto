@@ -41,7 +41,7 @@ export default function Header({ user }) {
   }, [isDropdownOpen]);
 
   return (
-    <header className="h-16 flex items-center justify-between px-8 border-b border-[var(--card-border,#1f1f2e)]">
+    <header className="h-16 flex items-center justify-between px-8 border-b border-l border-r border-[var(--card-border,#1f1f2e)] bg-[var(--card-bg,#14141f)]/50">
       {/* Back Button and Logo */}
       <div className="flex items-center gap-4">
         <button

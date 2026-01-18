@@ -71,54 +71,56 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
   };
 
   return (
-    <aside className="flex-shrink-0 border-r border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 left-0 z-20 bg-[var(--bg-color,#000000)]" style={{ width: `${width}px` }}>
+    <aside className="flex-shrink-0 border-r border-t border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 left-0 z-20 bg-[var(--bg-color,#000000)] overflow-y-auto h-full" style={{ width: `${width}px` }}>
       {/* Panel Header */}
-      <div className="flex items-center justify-between px-6 py-4">
+      <div className="flex items-center justify-center px-6 py-4 border-b border-[var(--card-border,#1f1f2e)]">
         <h2 className="text-base font-medium text-white">Sources</h2>
       </div>
 
-      {/* Upload Area */}
-      <div className="px-4 mb-4">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={handleFileSelect}
-          accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.mp3,.wav"
-        />
-        
-        <div
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          onClick={() => fileInputRef.current?.click()}
-          className={`
-            border-2 border-dashed rounded-xl p-6 cursor-pointer
-            transition-all duration-200
-            ${isDragging 
-              ? 'border-pluto-purple bg-pluto-purple/5' 
-              : 'border-[var(--card-border,#1f1f2e)] hover:border-[var(--secondary-text,#9ca3af)] hover:bg-[var(--card-bg,#14141f)]/50'
-            }
-          `}
-        >
-          <div className="flex flex-col items-center text-center gap-2">
-            <svg className="w-8 h-8 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-            <div className="text-sm text-[var(--secondary-text,#9ca3af)]">
-              <span className="text-pluto-purple font-medium">Upload files</span>
-              <br />or drag and drop
-            </div>
-            <div className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
-              PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, WAV
+      {/* Combined Upload and Sources Area - Single Scrollable Container */}
+      <div className="flex-1 overflow-y-auto">
+        {/* Upload Area */}
+        <div className="p-6">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={handleFileSelect}
+            accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.mp3,.wav"
+          />
+          
+          <div
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`
+              border-2 border-dashed rounded-xl p-6 cursor-pointer
+              transition-all duration-200
+              ${isDragging 
+                ? 'border-pluto-purple bg-pluto-purple/5' 
+                : 'border-[var(--card-border,#1f1f2e)] hover:border-[var(--secondary-text,#9ca3af)] hover:bg-[var(--card-bg,#14141f)]/50'
+              }
+            `}
+          >
+            <div className="flex flex-col items-center text-center gap-2">
+              <svg className="w-8 h-8 text-[var(--secondary-text,#9ca3af)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+              <div className="text-sm text-[var(--secondary-text,#9ca3af)]">
+                <span className="text-pluto-purple font-medium">Upload files</span>
+                <br />or drag and drop
+              </div>
+              <div className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
+                PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, MP3, WAV
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Sources List */}
-      <div className="flex-1 overflow-y-auto px-4 space-y-2">
+        {/* Sources List */}
+        <div className="px-6 pb-6 space-y-2">
         {/* Uploading Files Section */}
         {Array.from(uploadingFiles).length > 0 && (
           <div className="mb-4">
@@ -246,6 +248,7 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
               </div>
             ))
           )}
+        </div>
         </div>
       </div>
     </aside>

@@ -329,17 +329,17 @@ export default function Dashboard() {
   }, [isResizingLeft, isResizingRight]);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-color,#000000)] dark:bg-[var(--bg-color,#000000)] transition-colors duration-300">
+    <div className="h-screen bg-[var(--bg-color,#000000)] dark:bg-[var(--bg-color,#000000)] transition-colors duration-300 overflow-hidden">
       {/* Fixed Desktop Canvas */}
-      <div className="max-w-desktop mx-auto h-screen flex flex-col">
+      <div className="w-full h-full flex flex-col dashboard-container">
         
         {/* Header */}
         <Header user={user} />
 
-        <div ref={containerRef} className="flex-1 flex overflow-hidden px-4 sm:px-8 pb-6 relative">
+        <div ref={containerRef} className="flex-1 flex overflow-hidden relative panel-layout h-full">
           
           {/* Left Toggle Button */}
-          <div className="absolute left-0 top-4 z-30">
+          <div className="absolute left-4 top-4 z-30">
             <button
               onClick={() => setLeftPanelOpen(!leftPanelOpen)}
               className="p-2 rounded-r-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200"
@@ -368,7 +368,9 @@ export default function Dashboard() {
                 <div
                   className={`resize-handle ${isResizingLeft ? 'active' : ''}`}
                   onMouseDown={handleMouseDownLeft}
-                ></div>
+                >
+                  <div className="resize-handle-button"></div>
+                </div>
               )}
             </>
           )}
@@ -393,7 +395,9 @@ export default function Dashboard() {
                 <div
                   className={`resize-handle ${isResizingRight ? 'active' : ''}`}
                   onMouseDown={handleMouseDownRight}
-                ></div>
+                >
+                  <div className="resize-handle-button"></div>
+                </div>
               )}
               
               <RightPanel 
@@ -405,7 +409,7 @@ export default function Dashboard() {
           )}
 
           {/* Right Toggle Button */}
-          <div className="absolute right-0 top-4 z-30">
+          <div className="absolute right-4 top-4 z-30">
             <button
               onClick={() => setRightPanelOpen(!rightPanelOpen)}
               className="p-2 rounded-l-lg bg-[var(--card-bg,#14141f)] hover:bg-[var(--card-bg,#14141f)]/80 border border-[var(--card-border,#1f1f2e)] transition-all duration-200"
