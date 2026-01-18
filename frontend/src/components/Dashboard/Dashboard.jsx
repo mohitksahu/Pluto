@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import '../../styles/Dashboard.css';
 import Header from './Header';
 import LeftPanel from './LeftPanel';
@@ -8,6 +9,7 @@ import { uploadSingleFile, uploadBatchFiles } from '../../services/ingestionServ
 import { submitQuery } from '../../services/queryService';
 
 export default function Dashboard() {
+  const location = useLocation();
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [sources, setSources] = useState([]);
@@ -15,6 +17,8 @@ export default function Dashboard() {
   const [pageName, setPageName] = useState('Untitled Planet');
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [chatHistory, setChatHistory] = useState([]);
+  const [currentChatId, setCurrentChatId] = useState(null);
   const [evidenceData, setEvidenceData] = useState(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [user, setUser] = useState(null); // Backend will provide user data
@@ -29,6 +33,18 @@ export default function Dashboard() {
   const [isResizingRight, setIsResizingRight] = useState(false);
   const containerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
+
+  // Handle loading planet from navigation state
+  useEffect(() => {
+    if (location.state?.loadPlanet) {
+      const planet = location.state.loadPlanet;
+      setPageName(planet.name);
+      setMessages(planet.messages || []);
+      setCurrentChatId(planet.id);
+      // Clear the navigation state
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
 
   // Responsive panel handling
   React.useEffect(() => {
@@ -328,6 +344,89 @@ export default function Dashboard() {
     };
   }, [isResizingLeft, isResizingRight]);
 
+  // Chat History Functions
+  const saveCurrentChat = () => {
+    if (messages.length > 0 && pageName.trim()) {
+      const chatSession = {
+        id: currentChatId || Date.now(),
+        name: pageName,
+        messages: [...messages],
+        timestamp: new Date(),
+        sources: sources.length,
+      };
+
+      setChatHistory(prev => {
+        const existingIndex = prev.findIndex(chat => chat.id === chatSession.id);
+        if (existingIndex >= 0) {
+          // Update existing chat
+          const updated = [...prev];
+          updated[existingIndex] = chatSession;
+          return updated;
+        } else {
+          // Add new chat
+          return [chatSession, ...prev];
+        }
+      });
+
+      setCurrentChatId(chatSession.id);
+    }
+  };
+
+  const loadChat = (chatId) => {
+    const chat = chatHistory.find(c => c.id === chatId);
+    if (chat) {
+      setPageName(chat.name);
+      setMessages(chat.messages);
+      setCurrentChatId(chat.id);
+    }
+  };
+
+  const createNewChat = () => {
+    // Save current chat if it has messages
+    if (messages.length > 0) {
+      saveCurrentChat();
+    }
+
+    // Reset to new chat
+    setPageName('Untitled Planet');
+    setMessages([]);
+    setCurrentChatId(null);
+    setEvidenceData(null);
+  };
+
+  // Auto-save chat when page name changes
+  React.useEffect(() => {
+    if (messages.length > 0) {
+      saveCurrentChat();
+    }
+  }, [pageName]);
+
+  const handlePageNameChange = (newName) => {
+    const oldName = pageName;
+    setPageName(newName);
+
+    // Save to planet history if it's not "Untitled Planet" and different from old name
+    if (newName.trim() && newName !== 'Untitled Planet' && newName !== oldName) {
+      const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+      const planetData = {
+        id: currentChatId || Date.now(),
+        name: newName,
+        messages: messages,
+        timestamp: new Date().toISOString(),
+        sources: sources.length,
+      };
+
+      // Remove any existing planet with same name
+      const filteredHistory = planetHistory.filter(p => p.name !== newName);
+      filteredHistory.unshift(planetData); // Add to beginning
+
+      // Keep only last 20 planets
+      const trimmedHistory = filteredHistory.slice(0, 20);
+
+      localStorage.setItem('planetHistory', JSON.stringify(trimmedHistory));
+    }
+  };
+
   return (
     <div className="h-screen bg-[var(--bg-color,#000000)] dark:bg-[var(--bg-color,#000000)] transition-colors duration-300 overflow-hidden">
       {/* Fixed Desktop Canvas */}
@@ -361,6 +460,9 @@ export default function Dashboard() {
                 width={leftPanelWidth}
                 uploadProgress={uploadProgress}
                 uploadingFiles={uploadingFiles}
+                chatHistory={chatHistory}
+                onLoadChat={loadChat}
+                onNewChat={createNewChat}
               />
               
               {/* Left Resize Handle */}
@@ -383,7 +485,7 @@ export default function Dashboard() {
             rightPanelOpen={rightPanelOpen}
             isLoading={messagesLoading}
             pageName={pageName}
-            onPageNameChange={setPageName}
+            onPageNameChange={handlePageNameChange}
             isMobile={isMobile}
           />
 
