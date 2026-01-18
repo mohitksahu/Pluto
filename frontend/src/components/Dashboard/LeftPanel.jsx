@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 
-export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260, uploadProgress = {}, uploadingFiles = new Set() }) {
+export default function LeftPanel({ sources, onFileUpload, isLoading, width = 260, uploadProgress = {}, uploadingFiles = new Set(), chatHistory = [], onLoadChat, onNewChat }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -73,9 +73,48 @@ export default function LeftPanel({ sources, onFileUpload, isLoading, width = 26
   return (
     <aside className="flex-shrink-0 border-r border-t border-[var(--card-border,#1f1f2e)] flex flex-col md:relative absolute inset-y-0 left-0 z-20 bg-[var(--bg-color,#000000)] overflow-y-auto h-full" style={{ width: `${width}px` }}>
       {/* Panel Header */}
-      <div className="flex items-center justify-center px-6 py-4 border-b border-[var(--card-border,#1f1f2e)]">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--card-border,#1f1f2e)]">
         <h2 className="text-base font-medium text-white">Sources</h2>
+        <button
+          onClick={onNewChat}
+          className="text-sm text-pluto-purple hover:text-pluto-purple-light transition-colors"
+          title="New Chat"
+        >
+          +
+        </button>
       </div>
+
+      {/* Chat History Section */}
+      {chatHistory.length > 0 && (
+        <div className="border-b border-[var(--card-border,#1f1f2e)]">
+          <div className="px-6 py-3">
+            <h3 className="text-sm font-medium text-[var(--secondary-text,#9ca3af)] uppercase tracking-wide">
+              Chat History
+            </h3>
+          </div>
+          <div className="px-3 pb-3 space-y-1 max-h-48 overflow-y-auto">
+            {chatHistory.slice(0, 10).map((chat) => (
+              <button
+                key={chat.id}
+                onClick={() => onLoadChat(chat.id)}
+                className="w-full text-left p-2 rounded-lg hover:bg-[var(--card-bg,#14141f)]/50 transition-colors group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-[var(--text-color)] truncate block">
+                    {chat.name}
+                  </span>
+                  <span className="text-xs text-[var(--secondary-text,#9ca3af)] opacity-0 group-hover:opacity-100 transition-opacity">
+                    {chat.messages.length} msgs
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
+                  {new Date(chat.timestamp).toLocaleDateString()}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Combined Upload and Sources Area - Single Scrollable Container */}
       <div className="flex-1 overflow-y-auto">

@@ -55,8 +55,13 @@ const NewPlanet = () => {
   const navigate = useNavigate();
   const sectionsRef = useRef([]);
   const [showAll, setShowAll] = useState(false);
+  const [planetHistory, setPlanetHistory] = useState([]);
 
   useEffect(() => {
+    // Load planet history from localStorage
+    const history = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    setPlanetHistory(history);
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -81,11 +86,25 @@ const NewPlanet = () => {
     }
   };
 
+  const handlePlanetClick = (planet) => {
+    // Navigate to dashboard with planet data
+    navigate("/dashboard", { state: { loadPlanet: planet } });
+  };
+
+  const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric', 
+      year: 'numeric' 
+    });
+  };
+
   return (
     <div className="new-planet">
       {/* Header */}
       <div className="new-planet-header fade-in" ref={addToRefs}>
-        <h2>Search Results</h2>
+        <h2>Search Results & Planet History</h2>
         <button className="see-all-btn" onClick={() => setShowAll(!showAll)}>
           {showAll ? 'Show less' : 'See all'} →
         </button>
@@ -101,6 +120,24 @@ const NewPlanet = () => {
           <div className="plus-circle">+</div>
           <p>New Workspace</p>
         </div>
+
+        {/* Planet History */}
+        {planetHistory.map((planet) => (
+          <div
+            className="planet-card planet-history-card"
+            key={planet.id}
+            onClick={() => handlePlanetClick(planet)}
+          >
+            <div className="card-top">
+              <div className="initials">🌍</div>
+              <div className="menu">💾</div>
+            </div>
+            <h3>{planet.name}</h3>
+            <span className="meta">
+              {formatDate(planet.timestamp)} · {planet.sources} source{planet.sources !== 1 ? 's' : ''} · {planet.messages.length} message{planet.messages.length !== 1 ? 's' : ''}
+            </span>
+          </div>
+        ))}
 
         {/* Existing Search Results */}
         {(showAll ? [...searchResults, ...additionalResults] : searchResults).map((result) => (

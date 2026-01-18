@@ -1,11 +1,18 @@
 import { useState, useRef, useEffect } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from '../common/Dialog';
 
 export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading, pageName, onPageNameChange, isMobile }) {
   const [inputValue, setInputValue] = useState('');
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
   const [tempTitle, setTempTitle] = useState(pageName);
   const messagesEndRef = useRef(null);
-  const titleInputRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -16,34 +23,24 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
   }, [messages]);
 
   useEffect(() => {
-    if (isEditingTitle && titleInputRef.current) {
-      titleInputRef.current.focus();
-      titleInputRef.current.select();
-    }
-  }, [isEditingTitle]);
+    setTempTitle(pageName);
+  }, [pageName]);
 
   const handleTitleClick = () => {
     setTempTitle(pageName);
-    setIsEditingTitle(true);
+    setIsRenameDialogOpen(true);
   };
 
-  const handleTitleBlur = () => {
+  const handleRenameSubmit = () => {
     if (tempTitle.trim()) {
       onPageNameChange(tempTitle.trim());
-    } else {
-      setTempTitle(pageName);
     }
-    setIsEditingTitle(false);
+    setIsRenameDialogOpen(false);
   };
 
-  const handleTitleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleTitleBlur();
-    } else if (e.key === 'Escape') {
-      setTempTitle(pageName);
-      setIsEditingTitle(false);
-    }
+  const handleRenameCancel = () => {
+    setTempTitle(pageName);
+    setIsRenameDialogOpen(false);
   };
 
   const handleSubmit = (e) => {
@@ -63,25 +60,33 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
       {/* Page Title Header with Status Badge */}
       <div className="px-6 pt-4 pb-3 border-b border-[var(--card-border,#1f1f2e)]">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            {isEditingTitle ? (
-              <input
-                ref={titleInputRef}
-                type="text"
-                value={tempTitle}
-                onChange={(e) => setTempTitle(e.target.value)}
-                onBlur={handleTitleBlur}
-                onKeyDown={handleTitleKeyDown}
-                className="text-lg font-medium bg-transparent border-none outline-none text-[var(--text-color)] w-full"
-              />
-            ) : (
-              <button
-                onClick={handleTitleClick}
-                className="text-lg font-medium text-left hover:opacity-80 transition-opacity duration-200 truncate block"
+          <div className="flex-1 min-w-0 flex items-center gap-3">
+            <h1 className="text-lg font-medium text-[var(--text-color)] truncate">
+              {pageName}
+            </h1>
+            <button
+              onClick={handleTitleClick}
+              className="flex-shrink-0 p-1.5 rounded-md hover:bg-[var(--card-border,#1f1f2e)]/50 transition-colors group relative"
+            >
+              <svg
+                className="w-4 h-4 text-[var(--text-secondary,#8b8b9f)] group-hover:text-[var(--text-color)] transition-colors"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
               >
-                <span className="text-[var(--text-color)]">{pageName}</span>
-              </button>
-            )}
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                />
+              </svg>
+              {/* Tooltip */}
+              <div className="absolute top-1/2 left-full transform -translate-y-1/2 ml-2 px-2 py-1 bg-[var(--card-bg,#14141f)] text-[var(--text-color)] text-xs rounded-md border border-[var(--card-border,#1f1f2e)] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10">
+                Rename
+                <div className="absolute top-1/2 right-full transform translate-y-1/2 mr-1 border-t-4 border-b-4 border-l-4 border-transparent border-l-[var(--card-bg,#14141f)]"></div>
+              </div>
+            </button>
           </div>
           
           {/* Status Badge */}
@@ -234,6 +239,59 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
           </div>
         </form>
       </div>
+
+      {/* Rename Dialog */}
+      <Dialog open={isRenameDialogOpen} onOpenChange={setIsRenameDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename Page</DialogTitle>
+            <DialogDescription>
+              Enter a new name for this page. This will be saved in your chat history.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-8 pb-8">
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <label htmlFor="pageName" className="block text-sm font-medium text-[var(--text-color)]">
+                  Page Name
+                </label>
+                <input
+                  id="pageName"
+                  type="text"
+                  value={tempTitle}
+                  onChange={(e) => setTempTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handleRenameSubmit();
+                    } else if (e.key === 'Escape') {
+                      handleRenameCancel();
+                    }
+                  }}
+                  className="w-full h-11 rounded-lg border border-[var(--card-border,#1f1f2e)] bg-[var(--card-bg,#14141f)] px-4 text-base text-[var(--text-color)] outline-none focus:ring-2 focus:ring-pluto-purple/50 focus:border-pluto-purple transition-colors"
+                  placeholder="Enter page name"
+                  autoFocus
+                />
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={handleRenameCancel}
+                  className="px-4 py-2.5 text-sm font-medium text-[var(--text-color)] bg-transparent border border-[var(--card-border,#1f1f2e)] rounded-lg hover:bg-[var(--card-border,#1f1f2e)]/50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleRenameSubmit}
+                  disabled={!tempTitle.trim()}
+                  className="px-4 py-2.5 text-sm font-medium text-white bg-pluto-purple rounded-lg hover:bg-pluto-purple-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  Rename
+                </button>
+              </div>
+            </div>
+          </div>
+          <DialogClose onClick={handleRenameCancel} />
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
