@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import '../../styles/Dashboard.css';
 import Header from './Header';
 import LeftPanel from './LeftPanel';
@@ -10,6 +10,7 @@ import { submitQuery } from '../../services/queryService';
 
 export default function Dashboard() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [sources, setSources] = useState([]);
@@ -34,6 +35,15 @@ export default function Dashboard() {
   const containerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
 
+  // Rename modal states
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [newPlanetName, setNewPlanetName] = useState('Untitled Planet');
+  const [renameError, setRenameError] = useState('');
+
+  // Exit prompt modal states
+  const [showExitPrompt, setShowExitPrompt] = useState(false);
+  const [exitAction, setExitAction] = useState('back'); // 'back' or 'newplanet'
+
   // Handle loading planet from navigation state
   useEffect(() => {
     if (location.state?.loadPlanet) {
@@ -41,10 +51,46 @@ export default function Dashboard() {
       setPageName(planet.name);
       setMessages(planet.messages || []);
       setCurrentChatId(planet.id);
+      setShowRenameModal(false);
       // Clear the navigation state
       window.history.replaceState({}, document.title);
+    } else {
+      // New planet, don't show modal yet
+      setPageName('Untitled Planet');
+      setMessages([]);
+      setCurrentChatId(Date.now()); // Generate ID immediately
+      setShowRenameModal(false);
+      setNewPlanetName('Untitled Planet');
+      setRenameError('');
     }
   }, [location.state]);
+
+  // Save planet history in real-time when messages or sources change
+  useEffect(() => {
+    if (messages.length > 0) {
+      const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+      const planetData = {
+        id: currentChatId || Date.now(),
+        name: pageName,
+        messages: messages,
+        timestamp: new Date().toISOString(),
+        sources: sources.length,
+      };
+
+      // Update existing planet or add new one
+      const existingIndex = planetHistory.findIndex(p => p.id === planetData.id);
+      if (existingIndex >= 0) {
+        planetHistory[existingIndex] = planetData;
+      } else {
+        planetHistory.unshift(planetData); // Add to beginning
+      }
+
+      // Keep only last 20 planets
+      const trimmedHistory = planetHistory.slice(0, 20);
+
+      localStorage.setItem('planetHistory', JSON.stringify(trimmedHistory));
+    }
+  }, [messages, sources, pageName, currentChatId]);
 
   // Responsive panel handling
   React.useEffect(() => {
@@ -430,29 +476,121 @@ export default function Dashboard() {
     }
   }, [pageName]);
 
+  const handleRenameSave = () => {
+    const trimmedName = newPlanetName.trim();
+    if (!trimmedName) {
+      setRenameError('Planet name cannot be empty');
+      return;
+    }
+
+    // Check for duplicate names
+    const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const existingPlanet = planetHistory.find(planet => planet.name === trimmedName);
+    if (existingPlanet) {
+      setRenameError('A planet with this name already exists. Please choose a different name.');
+      return;
+    }
+
+    // Save the new planet
+    setPageName(trimmedName);
+    setCurrentChatId(Date.now());
+    setShowRenameModal(false);
+    setRenameError('');
+    
+    // Navigate based on exit action
+    if (exitAction === 'back') {
+      window.history.back();
+    } else if (exitAction === 'newplanet') {
+      navigate('/newplanet');
+    }
+    setExitAction('back'); // Reset
+  };
+
+  const handleRenameCancel = () => {
+    setShowRenameModal(false);
+    setNewPlanetName('Untitled Planet');
+    setRenameError('');
+  };
+
   const handlePageNameChange = (newName) => {
     const oldName = pageName;
     setPageName(newName);
 
-    // Save to planet history if it's not "Untitled Planet" and different from old name
-    if (newName.trim() && newName !== 'Untitled Planet' && newName !== oldName) {
+    // Update planet history if name changed
+    if (newName.trim() && newName !== oldName) {
       const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
       const planetData = {
-        id: currentChatId || Date.now(),
+        id: currentChatId,
         name: newName,
         messages: messages,
         timestamp: new Date().toISOString(),
         sources: sources.length,
       };
 
-      // Remove any existing planet with same name
-      const filteredHistory = planetHistory.filter(p => p.name !== newName);
-      filteredHistory.unshift(planetData); // Add to beginning
+      // Update existing planet
+      const existingIndex = planetHistory.findIndex(p => p.id === currentChatId);
+      if (existingIndex >= 0) {
+        planetHistory[existingIndex] = planetData;
+      }
 
-      // Keep only last 20 planets
-      const trimmedHistory = filteredHistory.slice(0, 20);
+      localStorage.setItem('planetHistory', JSON.stringify(planetHistory));
+    }
+  };
 
-      localStorage.setItem('planetHistory', JSON.stringify(trimmedHistory));
+  const handleBack = () => {
+    // Check if this planet exists in history
+    const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const existingPlanet = planetHistory.find(planet => planet.id === currentChatId);
+
+    // If planet exists in history, just go back
+    if (existingPlanet) {
+      window.history.back();
+      return;
+    }
+
+    // If new planet and has messages, show exit prompt
+    if (messages.length > 0) {
+      setShowExitPrompt(true);
+      setExitAction('back');
+    } else {
+      // No messages, just go back
+      window.history.back();
+    }
+  };
+
+  const handleExitDiscard = () => {
+    setShowExitPrompt(false);
+    if (exitAction === 'back') {
+      window.history.back();
+    } else if (exitAction === 'newplanet') {
+      navigate('/newplanet');
+    }
+    setExitAction('back'); // Reset
+  };
+
+  const handleExitRename = () => {
+    setShowExitPrompt(false);
+    setShowRenameModal(true);
+  };
+
+  const handleNewPlanet = () => {
+    // Check if this planet exists in history
+    const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const existingPlanet = planetHistory.find(planet => planet.id === currentChatId);
+
+    // If planet exists in history, just navigate to new planet
+    if (existingPlanet) {
+      navigate('/newplanet');
+      return;
+    }
+
+    // If new planet and has messages, show exit prompt
+    if (messages.length > 0) {
+      setShowExitPrompt(true);
+      setExitAction('newplanet'); // Flag to know what action to take after saving
+    } else {
+      // No messages, just go to new planet
+      navigate('/newplanet');
     }
   };
 
@@ -462,7 +600,7 @@ export default function Dashboard() {
       <div className="w-full h-full flex flex-col dashboard-container">
         
         {/* Header */}
-        <Header user={user} />
+        <Header user={user} onBack={handleBack} onNewPlanet={handleNewPlanet} />
 
         <div ref={containerRef} className="flex-1 flex overflow-hidden relative panel-layout h-full">
           
@@ -555,6 +693,77 @@ export default function Dashboard() {
           )}
 
         </div>
+
+        {/* Rename Modal */}
+        {showRenameModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-[var(--card-bg,#ffffff)] dark:bg-[var(--card-bg,#2a2a30)] border border-[var(--card-border,#e5e7eb)] dark:border-[var(--card-border,#3a3a3c)] rounded-lg shadow-lg max-w-md w-full">
+              <div className="p-6">
+                <h2 className="text-xl font-semibold mb-4 text-[var(--text-color,#000000)] dark:text-[var(--text-color,#ffffff)]">Name Your New Planet</h2>
+                <input
+                  type="text"
+                  value={newPlanetName}
+                  onChange={(e) => setNewPlanetName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleRenameSave();
+                    if (e.key === 'Escape') handleRenameCancel();
+                  }}
+                  className="w-full px-3 py-2 border border-[var(--card-border,#e5e7eb)] dark:border-[var(--card-border,#3a3a3c)] rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-[var(--bg-color,#ffffff)] dark:bg-[var(--bg-color,#1b1b1d)] text-[var(--text-color,#000000)] dark:text-[var(--text-color,#ffffff)] placeholder-[var(--secondary-text,#6b7280)] dark:placeholder-[var(--secondary-text,#d1d5db)]"
+                  placeholder="Enter planet name"
+                  autoFocus
+                />
+                {renameError && (
+                  <p className="text-red-500 text-sm mt-2">{renameError}</p>
+                )}
+                <div className="flex justify-end gap-3 mt-4">
+                  <button
+                    onClick={handleRenameCancel}
+                    className="px-4 py-2 text-[var(--secondary-text,#6b7280)] dark:text-[var(--secondary-text,#d1d5db)] hover:bg-[var(--card-bg,#f9fafb)] dark:hover:bg-[var(--card-bg,#2a2a30)] rounded-md transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleRenameSave}
+                    className="px-4 py-2 bg-blue-500 text-white hover:bg-blue-600 rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    disabled={!newPlanetName.trim()}
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Exit Prompt Modal */}
+        {showExitPrompt && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-[var(--card-bg,#ffffff)] dark:bg-[var(--card-bg,#2a2a30)] border border-[var(--card-border,#e5e7eb)] dark:border-[var(--card-border,#3a3a3c)] rounded-lg shadow-lg max-w-md w-full">
+              <div className="p-6">
+                <h2 className="text-xl font-semibold mb-4 text-[var(--text-color,#000000)] dark:text-[var(--text-color,#ffffff)]">
+                  {exitAction === 'back' ? 'Save Your Work?' : 'Save Before Creating New Planet?'}
+                </h2>
+                <p className="text-[var(--secondary-text,#6b7280)] dark:text-[var(--secondary-text,#d1d5db)] mb-6">
+                  You have unsaved changes. Would you like to save your planet {exitAction === 'back' ? 'before leaving' : 'before creating a new one'}?
+                </p>
+                <div className="flex justify-end gap-3">
+                  <button
+                    onClick={handleExitDiscard}
+                    className="px-4 py-2 text-[var(--secondary-text,#6b7280)] dark:text-[var(--secondary-text,#d1d5db)] hover:bg-[var(--card-bg,#f9fafb)] dark:hover:bg-[var(--card-bg,#2a2a30)] rounded-md transition-colors"
+                  >
+                    {exitAction === 'back' ? 'Discard' : "Don't Save"}
+                  </button>
+                  <button
+                    onClick={handleExitRename}
+                    className="px-4 py-2 bg-blue-500 text-white hover:bg-blue-600 rounded-md transition-colors"
+                  >
+                    {exitAction === 'back' ? 'Save & Exit' : 'Save & Continue'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
