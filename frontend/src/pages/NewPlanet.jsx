@@ -9,6 +9,7 @@ const NewPlanet = () => {
   const [openMenuId, setOpenMenuId] = useState(null);
   const [renamingPlanet, setRenamingPlanet] = useState(null);
   const [newName, setNewName] = useState("");
+  const [renameError, setRenameError] = useState("");
   const [showAllHistory, setShowAllHistory] = useState(false);
   const menuRef = useRef(null);
 
@@ -73,26 +74,42 @@ const NewPlanet = () => {
   const handleRenamePlanet = (planet) => {
     setRenamingPlanet(planet);
     setNewName(planet.name || "");
+    setRenameError("");
     setOpenMenuId(null);
   };
 
   const handleRenameSubmit = () => {
-    if (newName.trim()) {
-      const updatedHistory = planetHistory.map(planet =>
-        planet.id === renamingPlanet.id
-          ? { ...planet, name: newName.trim() }
-          : planet
-      );
-      setPlanetHistory(updatedHistory);
-      localStorage.setItem('planetHistory', JSON.stringify(updatedHistory));
+    const trimmedName = newName.trim();
+    if (!trimmedName) {
+      setRenameError('Planet name cannot be empty');
+      return;
     }
+
+    // Check for duplicate names (excluding the current planet)
+    const existingPlanet = planetHistory.find(planet => 
+      planet.name === trimmedName && planet.id !== renamingPlanet.id
+    );
+    if (existingPlanet) {
+      setRenameError('A planet with this name already exists. Please choose a different name.');
+      return;
+    }
+
+    const updatedHistory = planetHistory.map(planet =>
+      planet.id === renamingPlanet.id
+        ? { ...planet, name: trimmedName }
+        : planet
+    );
+    setPlanetHistory(updatedHistory);
+    localStorage.setItem('planetHistory', JSON.stringify(updatedHistory));
     setRenamingPlanet(null);
     setNewName("");
+    setRenameError("");
   };
 
   const handleRenameCancel = () => {
     setRenamingPlanet(null);
     setNewName("");
+    setRenameError("");
   };
 
   const formatDate = (dateString) => {
@@ -176,6 +193,9 @@ const NewPlanet = () => {
                   className="rename-input"
                   autoFocus
                 />
+                {renameError && (
+                  <p className="text-red-500 text-sm mt-1">{renameError}</p>
+                )}
                 <div className="rename-actions">
                   <button
                     className="rename-btn save"

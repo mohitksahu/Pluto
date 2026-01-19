@@ -196,89 +196,16 @@ export default function Home() {
       <section className="video-section fade-in" ref={addToRefs}>
         <div className="video-container">
           <div className="video-player">
-            <svg
-              className="pluto-interface-svg"
-              viewBox="0 0 1200 675"
-              xmlns="http://www.w3.org/2000/svg"
+            <video 
+              controls 
+              autoPlay 
+              muted 
+              loop 
+              className="pluto-interface-video"
             >
-              {/* Background with subtle gradient */}
-              <defs>
-                <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" style={{stopColor: '#0f0f0f', stopOpacity: 1}} />
-                  <stop offset="100%" style={{stopColor: '#1a1a1a', stopOpacity: 1}} />
-                </linearGradient>
-                <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="rgba(0,0,0,0.3)"/>
-                </filter>
-                <linearGradient id="purpleBar" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" style={{stopColor: '#a855f7', stopOpacity: 1}} />
-                  <stop offset="100%" style={{stopColor: '#c084fc', stopOpacity: 1}} />
-                </linearGradient>
-                <linearGradient id="greenBar" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" style={{stopColor: '#10b981', stopOpacity: 1}} />
-                  <stop offset="100%" style={{stopColor: '#34d399', stopOpacity: 1}} />
-                </linearGradient>
-                <linearGradient id="orangeBar" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" style={{stopColor: '#f59e0b', stopOpacity: 1}} />
-                  <stop offset="100%" style={{stopColor: '#fbbf24', stopOpacity: 1}} />
-                </linearGradient>
-              </defs>
-
-              {/* Main background */}
-              <rect width="1200" height="675" fill="url(#bgGradient)" rx="24"/>
-
-              {/* Header */}
-              <rect x="0" y="0" width="1200" height="80" fill="rgba(255,255,255,0.02)" rx="24"/>
-              <text x="40" y="50" fill="#ffffff" fontSize="20" fontWeight="600" fontFamily="Inter, system-ui, sans-serif">PLUTO · Evidence-Grounded Workspace</text>
-
-              {/* Left Panel - Chat Interface */}
-              <rect x="40" y="120" width="520" height="480" fill="rgba(255,255,255,0.03)" rx="16" stroke="rgba(255,255,255,0.1)" strokeWidth="1"/>
-
-              {/* User Query */}
-              <text x="60" y="160" fill="#ffffff" fontSize="16" fontWeight="600" fontFamily="Inter, system-ui, sans-serif">User Query</text>
-              <text x="60" y="185" fill="#a1a1aa" fontSize="14" fontFamily="Inter, system-ui, sans-serif">Identify and summarize key findings from the research data</text>
-
-              {/* AI Response */}
-              <text x="60" y="230" fill="#a855f7" fontSize="16" fontWeight="600" fontFamily="Inter, system-ui, sans-serif">PLUTO Response</text>
-              <text x="60" y="255" fill="#ffffff" fontSize="14" fontFamily="Inter, system-ui, sans-serif">Analysis corroborates three key outcomes, each supported by</text>
-              <text x="60" y="275" fill="#ffffff" fontSize="14" fontFamily="Inter, system-ui, sans-serif">verifiable source citations and cross-referenced evidence chains.</text>
-
-              {/* Document Buttons with subtle shadows */}
-              <rect x="60" y="320" width="280" height="40" fill="rgba(255,255,255,0.05)" rx="8" stroke="rgba(255,255,255,0.2)" strokeWidth="1" filter="url(#shadow)"/>
-              <text x="80" y="345" fill="#ffffff" fontSize="13" fontFamily="Inter, system-ui, sans-serif">📄 Research_Paper.pdf</text>
-
-              <rect x="60" y="375" width="280" height="40" fill="rgba(255,255,255,0.05)" rx="8" stroke="rgba(255,255,255,0.2)" strokeWidth="1" filter="url(#shadow)"/>
-              <text x="80" y="400" fill="#ffffff" fontSize="13" fontFamily="Inter, system-ui, sans-serif">📄 Market_Report.docx</text>
-
-              {/* Right Panel - Document Analysis */}
-              <rect x="600" y="120" width="560" height="480" fill="rgba(255,255,255,0.03)" rx="16" stroke="rgba(255,255,255,0.1)" strokeWidth="1"/>
-
-              <text x="620" y="160" fill="#ffffff" fontSize="18" fontWeight="600" fontFamily="Inter, system-ui, sans-serif">Document Analysis</text>
-
-              {/* Progress Bars with gradients */}
-              <rect x="620" y="190" width="300" height="12" fill="rgba(255,255,255,0.1)" rx="6"/>
-              <rect x="620" y="190" width="240" height="12" fill="url(#purpleBar)" rx="6"/>
-              <text x="935" y="202" fill="#a855f7" fontSize="12" fontWeight="500" fontFamily="Inter, system-ui, sans-serif" textAnchor="end">78%</text>
-
-              <rect x="620" y="220" width="300" height="12" fill="rgba(255,255,255,0.1)" rx="6"/>
-              <rect x="620" y="220" width="180" height="12" fill="url(#greenBar)" rx="6"/>
-              <text x="935" y="232" fill="#10b981" fontSize="12" fontWeight="500" fontFamily="Inter, system-ui, sans-serif" textAnchor="end">60%</text>
-
-              <rect x="620" y="250" width="300" height="12" fill="rgba(255,255,255,0.1)" rx="6"/>
-              <rect x="620" y="250" width="270" height="12" fill="url(#orangeBar)" rx="6"/>
-              <text x="935" y="262" fill="#f59e0b" fontSize="12" fontWeight="500" fontFamily="Inter, system-ui, sans-serif" textAnchor="end">90%</text>
-
-              {/* Status Labels */}
-              <text x="620" y="295" fill="#a1a1aa" fontSize="13" fontFamily="Inter, system-ui, sans-serif">Vectorizing documents</text>
-              <text x="620" y="315" fill="#a1a1aa" fontSize="13" fontFamily="Inter, system-ui, sans-serif">Analyzing evidence chains</text>
-              <text x="620" y="335" fill="#a1a1aa" fontSize="13" fontFamily="Inter, system-ui, sans-serif">Generating grounded response</text>
-
-              <defs>
-                <marker id="arrowhead" markerWidth="12" markerHeight="8" refX="11" refY="4" orient="auto">
-                  <polygon points="0 0, 12 4, 0 8" fill="#ffffff" fillOpacity="0.6"/>
-                </marker>
-              </defs>
-            </svg>
+              <source src="/videos/InShot_20260119_000410803.mp4" type="video/mp4" />
+              Your browser does not support the video tag.
+            </video>
           </div>
           <p className="video-caption">Experience the PLUTO RAG system interface - where documents meet AI-powered evidence-based reasoning.</p>
         </div>
