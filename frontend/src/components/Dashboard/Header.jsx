@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-export default function Header({ user }) {
+export default function Header({ user, onBack, onNewPlanet }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
@@ -45,7 +45,7 @@ export default function Header({ user }) {
       {/* Back Button and Logo */}
       <div className="flex items-center gap-4">
         <button
-          onClick={() => navigate('/')}
+          onClick={() => onBack ? onBack() : navigate('/')}
           className="p-2 rounded-xl hover:bg-[var(--card-bg,#14141f)] transition-all duration-200 text-[var(--secondary-text,#9ca3af)] hover:text-white"
           aria-label="Back to home"
         >
@@ -70,7 +70,7 @@ export default function Header({ user }) {
         {/*   2. Navigate to a new empty dashboard instance */}
         <button 
           className="py-2 px-4 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark text-white text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-lg shadow-pluto-purple/20 hover:shadow-pluto-purple/40"
-          onClick={() => navigate('/newplanet')}
+          onClick={() => onNewPlanet ? onNewPlanet() : navigate('/newplanet')}
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
