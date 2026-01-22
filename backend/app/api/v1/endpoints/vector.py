@@ -2,12 +2,14 @@
 Vector management endpoints
 """
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, List
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import JSONResponse
 
 from app.storage.vector_store import VectorStore
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -86,4 +88,108 @@ async def get_vector_store_stats() -> Dict[str, Any]:
         raise HTTPException(
             status_code=500,
             detail=f"Failed to get vector store stats: {str(e)}"
+        )
+
+
+@router.post("/cleanup-orphans")
+async def cleanup_orphaned_documents() -> Dict[str, Any]:
+    """
+    Clean up orphaned documents whose source files no longer exist on disk.
+    
+    This is useful when files were manually deleted but their vectors remain in ChromaDB.
+    
+    Returns:
+        Number of orphaned documents deleted and list of cleaned files
+    """
+    try:
+        vector_store = VectorStore()
+        
+        # Get all documents
+        all_docs = vector_store.chroma_client.get_documents()
+        
+        if not all_docs or 'metadatas' not in all_docs or 'ids' not in all_docs:
+            return {
+                "status": "success",
+                "message": "No documents found in vector store",
+                "deleted_count": 0,
+                "deleted_sources": []
+            }
+        
+        # Track orphaned documents
+        orphaned_ids = []
+        orphaned_sources = set()
+        checked_files = {}  # Cache file existence checks
+        
+        # Check each document's source file
+        for doc_id, metadata in zip(all_docs['ids'], all_docs['metadatas']):
+            source_file = metadata.get('source_file', '')
+            
+            if not source_file:
+                # No source file metadata - consider orphaned
+                orphaned_ids.append(doc_id)
+                orphaned_sources.add('<unknown>')
+                continue
+            
+            # Check if we've already verified this file
+            if source_file not in checked_files:
+                file_path = Path(source_file)
+                checked_files[source_file] = file_path.exists()
+            
+            # If file doesn't exist, mark as orphaned
+            if not checked_files[source_file]:
+                orphaned_ids.append(doc_id)
+                orphaned_sources.add(source_file)
+        
+        # Delete orphaned documents
+        deleted_count = 0
+        if orphaned_ids:
+            logger.info(f"🧹 Found {len(orphaned_ids)} orphaned documents from {len(orphaned_sources)} sources")
+            vector_store.chroma_client.delete_documents(ids=orphaned_ids)
+            deleted_count = len(orphaned_ids)
+            logger.info(f"✨ Cleaned up {deleted_count} orphaned documents")
+        
+        return {
+            "status": "success",
+            "message": f"Cleaned up {deleted_count} orphaned documents",
+            "deleted_count": deleted_count,
+            "deleted_sources": sorted(list(orphaned_sources)),
+            "total_checked": len(all_docs['ids'])
+        }
+    
+    except Exception as e:
+        logger.error(f"Failed to cleanup orphaned documents: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to cleanup orphaned documents: {str(e)}"
+        )
+
+
+@router.delete("/source/{source_file:path}")
+async def delete_documents_by_source(source_file: str) -> Dict[str, Any]:
+    """
+    Delete all documents from a specific source file.
+    
+    Args:
+        source_file: Path to the source file (can be relative or absolute)
+    
+    Returns:
+        Number of documents deleted
+    """
+    try:
+        vector_store = VectorStore()
+        deleted_count = vector_store.delete_by_source(source_file)
+        
+        logger.info(f"Deleted {deleted_count} documents from source: {source_file}")
+        return {
+            "status": "success",
+            "message": f"Deleted {deleted_count} documents from {source_file}",
+            "deleted_count": deleted_count,
+            "source_file": source_file
+        }
+    
+    except Exception as e:
+        logger.error(f"Failed to delete documents by source: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to delete documents: {str(e)}"
         )

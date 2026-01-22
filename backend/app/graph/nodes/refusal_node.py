@@ -18,16 +18,24 @@ class RefusalNode:
     async def run(self, state: GraphState) -> GraphState:
         """Generate structured refusal response when evidence is insufficient"""
         try:
-            logger.info(f"Generating refusal for query: {state.get('query', '')[:50]}...")
+            query = state.get('query', '')
+            logger.info(f"Generating refusal for query: {query[:50]}...")
 
-            # Determine refusal reason
+            # Determine refusal reason with helpful context
             retrieved_docs = state.get('retrieved_documents', [])
+            evidence_scores = state.get('evidence_scores', [])
+            
             if not retrieved_docs or len(retrieved_docs) == 0:
-                reason = "No supporting evidence found in the knowledge base."
+                # No documents found at all
+                reason = f"I cannot answer the question: '{query}'.\n\nReason: No supporting evidence was found in the uploaded documents.\n\nSuggestion: Please ensure relevant files are uploaded and try again."
+            elif evidence_scores and all(score < 0.5 for score in evidence_scores):
+                # Documents found but all irrelevant (topic mismatch)
+                reason = f"I cannot answer the question: '{query}'.\n\nReason: The uploaded documents do not contain information relevant to this question. The available content appears to be about different topics.\n\nSuggestion: Upload documents that specifically address this topic."
             else:
-                reason = "Insufficient or irrelevant evidence to answer the query confidently."
+                # Generic insufficient evidence
+                reason = f"I cannot answer the question: '{query}'.\n\nReason: Insufficient evidence to provide a confident answer.\n\nSuggestion: Additional or more detailed documents may be needed."
 
-            # Structured refusal response (matches LLM JSON format)
+            # Structured refusal response
             refusal_response = {
                 "refusal": True,
                 "reason": reason,

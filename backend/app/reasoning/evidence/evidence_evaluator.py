@@ -3,7 +3,7 @@ Evidence evaluator for assessing retrieved information quality
 """
 import logging
 from typing import List, Dict, Any, Tuple
-from app.reasoning.llm.llama_client import LlamaClient
+from app.reasoning.llm.llama_reasoner import LlamaReasoner
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +12,7 @@ class EvidenceEvaluator:
     """Evaluates quality and relevance of retrieved evidence"""
 
     def __init__(self):
-        self.llm_client = LlamaClient()
+        self.llm_client = LlamaReasoner()
 
     def evaluate_relevance(self, query: str, evidence: List[str]) -> List[Dict[str, Any]]:
         """Evaluate relevance of each evidence piece to the query"""

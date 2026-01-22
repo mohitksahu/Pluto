@@ -1,4 +1,4 @@
-from app.reasoning.llm.llama_client import LlamaClient
+from app.reasoning.llm.llama_reasoner import LlamaReasoner
 from app.graph.state import GraphState
 import logging
 
@@ -7,33 +7,37 @@ logger = logging.getLogger(__name__)
 class GenerationNode:
     """Node D: Plain Text Answer Generation (LLaMA outputs text ONLY)"""
     def __init__(self):
-        self.llama_client = LlamaClient()
+        self.llama_client = LlamaReasoner()
 
     async def run(self, state: GraphState) -> GraphState:
-        """Generate plain text answer from evidence. NO JSON from LLM."""
+        """Generate plain text answer from evidence. Conflict-aware generation."""
         try:
             query = state.get('query', '')
             retrieved_docs = state.get('retrieved_documents', [])
+            is_conflicting = state.get('is_conflicting', False)
+            conflicts = state.get('conflicts', [])
             
-            # Combine ALL evidence into ONE context string
-            prompt = self._build_plain_text_prompt(retrieved_docs, query)
+            # Check if we should use conflict-aware prompt
+            if is_conflicting and conflicts:
+                prompt = self._build_conflict_aware_prompt(retrieved_docs, query, conflicts)
+            else:
+                prompt = self._build_plain_text_prompt(retrieved_docs, query)
             
             # Call LLM EXACTLY ONCE with strict parameters
             # Add stop tokens to prevent repetition
-            answer_text = await self.llama_client.generate(
+            answer_text = self.llama_client.generate(
                 prompt, 
-                max_tokens=300,  # Limit output length
-                stop_sequences=["\n\nEvidence", "\n\nUser Question", "Answer:", "\n\n\n"]  # Prevent continuation
+                max_tokens=400,  # Increased for conflict explanations
+                stop_sequences=["\n\nEvidence", "\n\nUser Question", "Answer:", "\n\n\n"]
             )
             answer_text = answer_text.strip()
             
             # Remove any accidental repetitions
             answer_text = self._remove_repetitions(answer_text)
             
-            logger.info(f"[GENERATION] LLaMA output (plain text): {answer_text[:100]}...")
+            logger.info(f"[GENERATION] LLaMA output (conflict-aware={is_conflicting}): {answer_text[:100]}...")
             
             # Store plain text answer in state
-            # Backend will assemble JSON response with confidence, evidence, etc.
             state['final_response'] = answer_text
             
             return state
@@ -73,6 +77,45 @@ Evidence:
 User Question: {query}
 
 Answer (plain text only, no repetition):""" 
+        
+        return prompt
+    
+    def _build_conflict_aware_prompt(self, retrieved_docs: list, query: str, conflicts: list) -> str:
+        """
+        Build conflict-aware prompt when contradictions are detected.
+        Presents both sides and acknowledges uncertainty.
+        """
+        # Build evidence context - label conflicting sources
+        evidence_parts = []
+        for idx, doc in enumerate(retrieved_docs[:5], 1):
+            content = doc.get('content', '')
+            source_name = doc.get('metadata', {}).get('file_path', f'Source {idx}')
+            if content:
+                evidence_parts.append(f"Source {idx} ({source_name}): {content[:300]}")
+        
+        evidence_context = "\n\n".join(evidence_parts) if evidence_parts else ""
+        
+        # Format conflicts
+        conflict_summary = "\n".join([f"- {c}" for c in conflicts])
+        
+        # CONFLICT-AWARE PROMPT
+        prompt = f"""You are a retrieval-grounded assistant trained to acknowledge contradictions.
+
+The evidence contains CONFLICTING information:
+{conflict_summary}
+
+Evidence from multiple sources:
+{evidence_context}
+
+User Question: {query}
+
+INSTRUCTIONS:
+Since there are contradictions, you MUST present both perspectives.
+Use this EXACT format:
+
+"There is a conflict in the evidence. [Source A name] indicates [perspective A], whereas [Source B name] suggests [perspective B]. Based on the available evidence, [provide your reasoned assessment if possible, or state that more information is needed]."
+
+Answer (acknowledge conflict, present both sides):"""
         
         return prompt
     

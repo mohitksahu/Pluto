@@ -3,7 +3,7 @@ Refusal engine for handling insufficient evidence and hallucinations
 """
 import logging
 from typing import Dict, Any, Optional
-from app.reasoning.llm.llama_client import LlamaClient
+from app.reasoning.llm.llama_reasoner import LlamaReasoner
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +12,7 @@ class RefusalEngine:
     """Engine for generating appropriate refusals when evidence is insufficient"""
 
     def __init__(self):
-        self.llm_client = LlamaClient()
+        self.llm_client = LlamaReasoner()
 
     def should_refuse(self, query: str, evidence: list, confidence_score: float) -> bool:
         """Determine if the query should be refused based on evidence quality"""

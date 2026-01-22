@@ -3,7 +3,7 @@ Retrieval orchestrator for multimodal search
 """
 import logging
 from typing import List, Dict, Any, Optional
-from app.embeddings.models.clip_embedder import CLIPEmbedder
+from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
 from app.storage.chromadb.client import ChromaDBClient
 from app.retrieval.strategies.multimodal_strategy import MultimodalRetrievalStrategy
 
@@ -14,7 +14,7 @@ class RetrievalOrchestrator:
     """Orchestrates multimodal retrieval across different strategies"""
 
     def __init__(self):
-        self.embedder = CLIPEmbedder()
+        self.embedder = MultimodalEmbedder()
         self.vector_store = ChromaDBClient()
         self.strategy = MultimodalRetrievalStrategy()
 

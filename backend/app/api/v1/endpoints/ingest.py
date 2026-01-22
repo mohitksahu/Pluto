@@ -64,6 +64,9 @@ async def ingest_file(
             chunk_overlap=chunk_overlap
         )
 
+        # Add filename field for frontend compatibility
+        result['filename'] = file.filename
+        
         # Add metadata
         file_metadata = metadata_extractor.extract_file_metadata(temp_path)
         # Ensure we pass a dictionary to the metadata extractor
@@ -171,6 +174,9 @@ async def ingest_batch(
         for result in results:
             if result.get('status') == 'success':
                 file_path = Path(result['file_path'])
+                # Add filename field for frontend compatibility
+                result['filename'] = file_path.name
+                
                 file_metadata = metadata_extractor.extract_file_metadata(file_path)
                 # Ensure we pass a dictionary to the metadata extractor
                 if isinstance(result, list):

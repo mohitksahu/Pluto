@@ -15,6 +15,12 @@ class GraphState(TypedDict, total=False):
     query_intent: str                # Intent classification (visual_attribute, audio_content, etc.)
     required_modalities: List[str]   # Required modalities based on intent (image, audio, text)
 
+    # Agentic workflow fields (Chakravyuh 1.0 compliance)
+    evidence_scores: List[float]     # Relevance score (0-1) for each retrieved chunk
+    conflicts: List[str]             # Descriptions of detected contradictions between sources
+    is_conflicting: bool             # Flag indicating if contradictions exist
+    is_sufficient: bool              # Flag to trigger refusal vs generation (based on evidence quality)
+
     # Metadata
     processing_time: float
     model_used: Optional[str]

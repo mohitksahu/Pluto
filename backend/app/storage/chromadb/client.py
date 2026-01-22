@@ -24,9 +24,11 @@ class ChromaDBClient:
             logger.info(f"Initializing ChromaDB client at: {settings.chromadb_dir}")
             self.client = chromadb.PersistentClient(
                 path=str(settings.chromadb_dir),
-                settings=Settings(anonymized_telemetry=False)
+                settings=Settings(
+                    anonymized_telemetry=False,
+                    allow_reset=True  # Allow collection reset operations
+                )
             )
-            # Don't cache collection - get fresh reference each time
             logger.info("ChromaDB client initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize ChromaDB: {e}")

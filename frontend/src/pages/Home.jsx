@@ -3,8 +3,8 @@ import { useNavigate, Link, useLocation } from "react-router-dom";
 import PillNav from "../components/common/PillNav";
 import ThemeToggle from "../components/common/ThemeToggle";
 import GradientText from "../components/GradientText";
-import SpotlightCard from "../components/SpotlightCard";
-import ElectricBorder from "../components/ElectricBorder";
+import SpotlightCard from "../components/ui/SpotlightCard";
+import ElectricBorder from "../components/ui/ElectricBorder";
 import "../styles/Home.css";
 
 export default function Home() {

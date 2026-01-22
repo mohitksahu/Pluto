@@ -2,14 +2,13 @@ from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
 from app.ingestion.chunking.text_chunker import micro_chunk_text
 import re
 """
-Audio processor using Whisper for transcription
+Audio processor using faster-whisper for transcription (C++-powered, CTranslate2)
 """
 import logging
 from pathlib import Path
 from typing import List, Dict, Any
 
-import whisper
-import torch
+from faster_whisper import WhisperModel
 
 from app.config import settings
 
@@ -17,20 +16,30 @@ logger = logging.getLogger(__name__)
 
 
 class AudioProcessor:
-    """Processor for audio files using Whisper"""
+    """Processor for audio files using faster-whisper (CTranslate2 engine)"""
 
     def __init__(self):
         self.supported_extensions = ['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg']
         self.model = None
         self.model_name = getattr(settings, 'WHISPER_MODEL', 'base')
+        self.device = "cpu"  # Move to CPU to save VRAM for Llama
+        self.compute_type = "int8"  # Optimized for CPU speed
 
     def _load_model(self):
-        """Load Whisper model if not already loaded"""
+        """Load faster-whisper model if not already loaded"""
         if self.model is None:
-            logger.info(f"Loading Whisper model: {self.model_name}")
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            self.model = whisper.load_model(self.model_name, device=device)
-            logger.info("Whisper model loaded successfully")
+            logger.info(f"Loading faster-whisper model: {self.model_name}")
+            logger.info(f"Device: {self.device}, Compute type: {self.compute_type}")
+            
+            self.model = WhisperModel(
+                self.model_name,
+                device=self.device,
+                compute_type=self.compute_type,
+                download_root=str(settings.models_dir / "whisper")
+            )
+            
+            logger.info("faster-whisper model loaded successfully (CTranslate2 engine)")
+            logger.info(f"[faster-whisper] Running on CPU with int8 precision for VRAM optimization")
 
     def can_process(self, file_path: Path) -> bool:
         """Check if the processor can handle the file"""
@@ -38,7 +47,7 @@ class AudioProcessor:
 
     def extract_text(self, file_path: Path):
         """
-        Transcribe audio file using Whisper, aggregate full transcript, chunk properly, embed each chunk.
+        Transcribe audio file using faster-whisper, aggregate full transcript, chunk properly, embed each chunk.
         Returns: List[Dict] with chunked text, timestamps, embeddings, and complete metadata.
         """
         try:
@@ -49,17 +58,24 @@ class AudioProcessor:
             if not audio_path.exists():
                 raise FileNotFoundError(f"Audio file not found: {audio_path}")
             
-            # Step 1: Transcribe full audio
-            result = self.model.transcribe(str(audio_path))
+            # Step 1: Transcribe full audio using faster-whisper
+            segments_iter, info = self.model.transcribe(
+                str(audio_path),
+                beam_size=5,
+                language=None  # Auto-detect language
+            )
+            
+            # Convert iterator to list and extract segments
+            segments = list(segments_iter)
+            
             metadata = {
-                'duration': result.get('duration', 0),
-                'language': result.get('language', 'unknown'),
+                'duration': info.duration,
+                'language': info.language,
                 'file_size': file_path.stat().st_size,
             }
             
             # Step 2: Aggregate FULL transcript (NO truncation)
-            segments = result['segments']
-            full_transcript = ' '.join(seg['text'].strip() for seg in segments if seg['text'].strip())
+            full_transcript = ' '.join(seg.text.strip() for seg in segments if seg.text.strip())
             transcript_length = len(full_transcript)
             
             logger.info(f"Full transcript length: {transcript_length} chars")
@@ -71,8 +87,8 @@ class AudioProcessor:
                 embedding = embedder.embed(full_transcript)
                 processed_segments = [{
                     'text': full_transcript,
-                    'start': float(segments[0]['start']) if segments else 0.0,
-                    'end': float(segments[-1]['end']) if segments else metadata['duration'],
+                    'start': float(segments[0].start) if segments else 0.0,
+                    'end': float(segments[-1].end) if segments else metadata['duration'],
                     'embedding': embedding,
                     'metadata': metadata,
                     'file_path': str(file_path),
@@ -166,16 +182,21 @@ class AudioProcessor:
             # Get basic file info
             file_size = file_path.stat().st_size
 
-            # Try to get duration using whisper (loads model)
+            # Get duration using faster-whisper info
             self._load_model()
             audio_path = file_path.resolve()
-            audio = whisper.load_audio(str(audio_path))
-            duration = len(audio) / whisper.audio.SAMPLE_RATE
+            
+            # Transcribe with minimal processing to get info
+            _, info = self.model.transcribe(
+                str(audio_path),
+                beam_size=1,
+                language=None
+            )
 
             return {
                 'file_name': file_path.name,
                 'file_size': file_size,
-                'duration': duration,
+                'duration': info.duration,
                 'can_process': True
             }
 

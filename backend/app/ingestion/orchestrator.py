@@ -26,7 +26,8 @@ class IngestionOrchestrator:
     def ingest_and_store(self, file_path: Path, 
                         chunking_strategy: str = "character",
                         chunk_size: int = 235,
-                        chunk_overlap: int = 30) -> Dict[str, Any]:
+                        chunk_overlap: int = 30,
+                        deduplicate: bool = True) -> Dict[str, Any]:
         """
         Complete ingestion pipeline: process file -> generate embeddings -> store
         
@@ -35,12 +36,25 @@ class IngestionOrchestrator:
             chunking_strategy: Chunking strategy
             chunk_size: Chunk size (default 235 for CLIP limit)
             chunk_overlap: Chunk overlap (default 30 chars)
+            deduplicate: If True, delete existing chunks from this file before re-ingesting (default True)
             
         Returns:
             Ingestion result dictionary
         """
         try:
             logger.info(f"Starting ingestion pipeline for: {file_path}")
+            
+            # CRITICAL FIX: Delete old chunks from this file to prevent duplicates
+            deleted_count = 0
+            if deduplicate:
+                file_path_str = str(file_path)
+                logger.info(f"[DEDUP] Checking for existing chunks from: {file_path_str}")
+                try:
+                    deleted_count = self.vector_store.delete_by_source(file_path_str)
+                    if deleted_count > 0:
+                        logger.info(f"[DEDUP] Deleted {deleted_count} old chunks to prevent duplicates")
+                except Exception as e:
+                    logger.warning(f"Failed to delete old chunks (continuing anyway): {e}")
 
             # Step 1: Process file
             processing_result = self.ingestion_service.process_file(
@@ -80,7 +94,8 @@ class IngestionOrchestrator:
                 **processing_result,
                 'vector_store_status': storage_result.get('status'),
                 'stored_chunks': storage_result.get('count', 0),
-                'collection': storage_result.get('collection')
+                'collection': storage_result.get('collection'),
+                'deleted_old_chunks': deleted_count  # Track deduplication
             }
 
         except Exception as e:

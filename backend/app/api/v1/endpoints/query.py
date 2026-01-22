@@ -34,6 +34,9 @@ class QueryResponse(BaseModel):
     conflicts_detected: bool = False
     processing_time: float = 0.0
     status: str = "success"
+    # Chakravyuh 1.0 agentic workflow fields
+    evidence_grade: float = 0.0  # Average relevance score (0-1)
+    conflicts: List[str] = []  # List of conflict descriptions
 
 
 @router.post("/", response_model=QueryResponse)
@@ -89,19 +92,18 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
         # FIX 1.3: Sources list (unique source filenames only - NO chunk data)
         unique_sources = list(confidence_per_source.keys())
         
-        # Backend detects conflicts (semantic analysis)
-        # Simple heuristic: If multiple docs with different content on same topic
-        conflicts_detected = False
-        if len(retrieved_docs) > 1:
-            # Check if scores are similar but content differs significantly
-            scores = [doc.get('score', 0) for doc in retrieved_docs[:3]]
-            if len(scores) >= 2 and abs(scores[0] - scores[1]) < 0.1:
-                # Similar relevance but could be conflicting
-                conflicts_detected = True
+        # Chakravyuh 1.0: Get agentic workflow fields from state
+        evidence_scores = final_state.get("evidence_scores", [])
+        conflicts = final_state.get("conflicts", [])
+        is_conflicting = final_state.get("is_conflicting", False)
+        
+        # Average evidence grade (0-1 scale)
+        evidence_grade = sum(evidence_scores) / len(evidence_scores) if evidence_scores else 0.0
         
         processing_time = final_state.get("processing_time", 0.0)
 
         logger.info(f"Query processed, global confidence: {global_confidence}%, unique sources: {len(unique_sources)}")
+        logger.info(f"Evidence grade: {evidence_grade:.3f}, Conflicts: {len(conflicts)}, Is conflicting: {is_conflicting}")
         logger.info(f"Per-source confidence: {confidence_per_source}")
 
         return QueryResponse(
@@ -110,8 +112,10 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
             confidence=global_confidence,
             confidence_per_source=confidence_per_source,
             sources=unique_sources,  # FIX 1.3: List of unique filenames only
-            conflicts_detected=conflicts_detected,
-            processing_time=processing_time
+            conflicts_detected=is_conflicting,  # Use agentic workflow flag
+            processing_time=processing_time,
+            evidence_grade=evidence_grade,  # New field for frontend
+            conflicts=conflicts  # New field: list of conflict descriptions
         )
 
     except Exception as e:

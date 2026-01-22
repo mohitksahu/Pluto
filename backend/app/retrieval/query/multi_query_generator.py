@@ -14,7 +14,7 @@ async def generate_multi_queries(query: str, llama_client) -> List[str]:
     
     Args:
         query: Original user query
-        llama_client: LlamaClient instance
+        llama_client: QwenReasoner instance
         
     Returns:
         List of query variations including the original

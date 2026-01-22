@@ -1,4 +1,4 @@
-import api from './api';
+import api from './apiClient';
 
 /**
  * Submit a query to the backend

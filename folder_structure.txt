@@ -1,0 +1,259 @@
+Pluto/
+├── readme.md
+├── backend/
+│   ├── pyproject.toml
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── main.py
+│   │   ├── api/
+│   │   │   ├── __init__.py
+│   │   │   ├── middleware/
+│   │   │   │   ├── __init__.py
+│   │   │   │   └── error_handler.py
+│   │   │   └── v1/
+│   │   │       ├── __init__.py
+│   │   │       ├── router.py
+│   │   │       ├── endpoints/
+│   │   │       └── schemas/
+│   │   ├── core/
+│   │   │   ├── __init__.py
+│   │   │   ├── constants.py
+│   │   │   ├── exceptions.py
+│   │   │   ├── logging_config.py
+│   │   │   └── settings.py
+│   │   ├── embeddings/
+│   │   │   ├── __init__.py
+│   │   │   ├── manager.py
+│   │   │   └── models/
+│   │   │       ├── __init__.py
+│   │   │       ├── clip_embedder.py
+│   │   │       ├── multimodal_embedder.py
+│   │   │       ├── text_embedder.py
+│   │   ├── graph/
+│   │   │   ├── __init__.py
+│   │   │   ├── graph_builder.py
+│   │   │   ├── state.py
+│   │   │   ├── edges/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── conditional_edges.py
+│   │   │   │   └── routing_logic.py
+│   │   │   └── nodes/
+│   │   │       ├── __init__.py
+│   │   │       ├── conflict_detector_node.py
+│   │   │       ├── evidence_evaluation_node.py
+│   │   │       ├── evidence_grader_node.py
+│   │   │       └── ...
+│   │   ├── ingestion/
+│   │   │   ├── __init__.py
+│   │   │   ├── ingestion_service.py
+│   │   │   ├── orchestrator.py
+│   │   │   ├── chunking/
+│   │   │   ├── metadata/
+│   │   │   ├── processors/
+│   │   │   └── validators/
+│   │   ├── integrations/
+│   │   │   ├── __init__.py
+│   │   │   ├── langsmith/
+│   │   │   └── whisper/
+│   │   ├── reasoning/
+│   │   │   ├── __init__.py
+│   │   │   ├── conflict/
+│   │   │   ├── evidence/
+│   │   │   ├── hallucination/
+│   │   │   ├── llm/
+│   │   │   └── uncertainty/
+│   │   ├── retrieval/
+│   │   │   ├── __init__.py
+│   │   │   ├── orchestrator.py
+│   │   │   ├── alignment/
+│   │   │   ├── query/
+│   │   │   ├── reranking/
+│   │   │   └── strategies/
+│   │   ├── services/
+│   │   │   ├── __init__.py
+│   │   │   ├── ingestion_service.py
+│   │   │   ├── reasoning_service.py
+│   │   │   ├── retrieval_service.py
+│   │   ├── storage/
+│   │   │   ├── __init__.py
+│   │   │   ├── vector_store.py
+│   │   │   ├── chromadb/
+│   │   │   ├── file_store/
+│   │   │   └── metadata_store/
+│   │   └── utils/
+│   │       ├── __init__.py
+│   │       ├── async_utils.py
+│   │       ├── file_utils.py
+│   │       ├── gpu_check.py
+│   │       ├── image_utils.py
+│   │       ├── logging_utils.py
+│   │       ├── retry_utils.py
+│   │       ├── text_utils.py
+│   │       ├── validation_utils.py
+│   └── scripts/
+│       ├── __init__.py
+│       ├── acid_test.py
+│       ├── benchmark.py
+│       ├── cleanup_vectorstore.py
+│       ├── convert_clip_to_gguf.py
+│       ├── download_llama.py
+│       ├── initialize_vectorstore.py
+│       ├── reset_vectorstore.py
+│       ├── setup_models.py
+│       ├── test_ingestion.py
+│       ├── verify_no_autowipe.py
+│       └── tests/
+│           ├── __init__.py
+│           ├── test_backend_modelLoading.py
+│           ├── integration/
+│           └── unit/
+├── config/
+│   ├── backend.yaml
+│   ├── frontend.yaml
+│   ├── logging.yaml
+│   ├── models.yaml
+│   └── deployment/
+│       ├── development.yaml
+│       ├── production.yaml
+│       └── staging.yaml
+├── data/
+│   ├── cache/
+│   │   ├── embeddings/
+│   │   ├── ocr_results/
+│   │   └── transcriptions/
+│   └── uploads/
+│       ├── audio/
+│       ├── images/
+│       ├── processed/
+│       └── text/
+└── frontend/
+    ├── index.html
+    ├── package.json
+    ├── postcss.config.js
+    ├── tailwind.config.js
+    ├── test-connection.js
+    ├── vite.config.js
+    ├── public/
+    │   ├── assets/
+    │   │   ├── icons/
+    │   │   └── images/
+    │   └── videos/
+    └── src/
+        ├── App.jsx
+        ├── main.jsx
+        ├── components/
+        │   ├── Antigravity.jsx
+        │   ├── ConnectionTest.jsx
+        │   ├── ElectricBorder.css
+        │   ├── ElectricBorder.jsx
+        │   ├── GradientText.css
+        │   ├── GradientText.jsx
+        │   ├── ScrollFloat.css
+        │   ├── ScrollFloat.jsx
+        │   ├── SplashCursor.jsx
+        │   ├── SpotlightCard.css
+        │   ├── SpotlightCard.jsx
+        │   ├── TargetCursor.css
+        │   ├── TargetCursor.jsx
+        │   ├── VariableProximity.css
+        │   ├── VariableProximity.jsx
+        │   ├── common/
+        │   │   ├── Button.jsx
+        │   │   ├── Card.jsx
+        │   │   ├── Dialog.jsx
+        │   │   ├── ErrorBoundary.jsx
+        │   │   ├── Input.jsx
+        │   │   ├── Modal.jsx
+        │   │   ├── PillNav.css
+        │   │   ├── PillNav.jsx
+        │   │   ├── Select.jsx
+        │   │   ├── Spinner.jsx
+        │   │   ├── ThemeToggle.css
+        │   │   ├── ThemeToggle.jsx
+        │   │   └── Toast.jsx
+        │   ├── Dashboard/
+        │   │   ├── CenterPanel.jsx
+        │   │   ├── Dashboard.jsx
+        │   │   ├── Header.jsx
+        │   │   ├── LeftPanel.jsx
+        │   │   ├── RightPanel.jsx
+        │   │   └── index.js
+        │   ├── evidence/
+        │   │   ├── ConfidenceBar.jsx
+        │   │   ├── ConflictIndicator.jsx
+        │   │   ├── EvidenceCard.jsx
+        │   │   ├── EvidencePanel.jsx
+        │   │   ├── SourceCitation.jsx
+        │   │   └── UncertaintyBadge.jsx
+        │   ├── ingestion/
+        │   │   ├── FileList.jsx
+        │   │   ├── FileUploader.jsx
+        │   │   ├── IngestionStatus.jsx
+        │   │   ├── ModalitySelector.jsx
+        │   │   ├── UploadProgress.jsx
+        │   │   └── ...
+        │   ├── layout/
+        │   │   ├── Footer.jsx
+        │   │   ├── Header.jsx
+        │   │   ├── MainLayout.jsx
+        │   │   ├── Sidebar.jsx
+        │   ├── query/
+        │   │   ├── AdvancedOptions.jsx
+        │   │   ├── ModalityFilter.jsx
+        │   │   └── ...
+        │   ├── response/
+        │   │   └── ...
+        │   ├── retrieval/
+        │   ├── system/
+        │   ├── visualization/
+        ├── context/
+        │   ├── QueryContext.jsx
+        │   ├── SystemContext.jsx
+        │   └── ThemeContext.jsx
+        ├── hooks/
+        │   ├── useEvidence.js
+        │   ├── useIngestion.js
+        │   ├── useQuery.js
+        │   ├── useRetrieval.js
+        │   ├── useSystemStatus.js
+        │   └── useWebSocket.js
+        ├── pages/
+        │   ├── about.jsx
+        │   ├── Dashboard.jsx
+        │   ├── Home.jsx
+        │   ├── Ingest.jsx
+        │   ├── Login.jsx
+        │   ├── NewPlanet.jsx
+        │   ├── NotFound.jsx
+        │   ├── Query.jsx
+        │   ├── Results.jsx
+        │   └── Signup.jsx
+        ├── routes/
+        │   ├── index.jsx
+        │   ├── ProtectedRoute.jsx
+        ├── services/
+        │   ├── api.js
+        │   ├── evidenceService.js
+        │   ├── ingestionService.js
+        │   ├── queryService.js
+        │   ├── retrievalService.js
+        │   └── websocket.js
+        ├── styles/
+        │   ├── Dashboard.css
+        │   ├── Home.css
+        │   ├── NewPlanet.css
+        │   ├── SystemDashboard.css
+        │   ├── tailwind.css
+        │   ├── tailwind.pcss
+        │   ├── VariableProximity.css
+        │   ├── components/
+        │   ├── layouts/
+        │   └── utilities/
+        └── utils/
+            ├── apiClient.js
+            ├── constants.js
+            ├── formatters.js
+            ├── helpers.js
+            └── validators.js

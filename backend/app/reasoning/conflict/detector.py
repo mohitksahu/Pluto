@@ -3,7 +3,7 @@ Conflict detector for identifying contradictory evidence
 """
 import logging
 from typing import List, Dict, Any, Set
-from app.reasoning.llm.llama_client import LlamaClient
+from app.reasoning.llm.llama_reasoner import LlamaReasoner
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +12,7 @@ class ConflictDetector:
     """Detects conflicts and contradictions in retrieved evidence"""
 
     def __init__(self):
-        self.llm_client = LlamaClient()
+        self.llm_client = LlamaReasoner()
 
     def detect_conflicts(self, query: str, evidence: List[str]) -> Dict[str, Any]:
         """Detect conflicts in the evidence set"""

@@ -1,4 +1,4 @@
-import api from './api';
+import api from './apiClient';
 
 /**
  * Get evidence for a specific query or document

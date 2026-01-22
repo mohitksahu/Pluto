@@ -5,12 +5,59 @@ import logging
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 import uuid
+import shutil
+import os
 
 from app.storage.chromadb.client import ChromaDBClient
 from app.embeddings.manager import EmbeddingsManager
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def reset_vector_store(db_path: Optional[str] = None) -> bool:
+    """
+    Force delete the ChromaDB directory to clear all previous documents.
+    Provides a "clean slate" to prevent semantic drift from old data.
+    
+    Args:
+        db_path: Path to ChromaDB directory. Defaults to settings.chromadb_dir
+        
+    Returns:
+        True if successful, False otherwise
+    """
+    if db_path is None:
+        db_path = str(settings.chromadb_dir)
+    
+    if os.path.exists(db_path):
+        logger.info(f"[RESET] Clearing previous memory at {db_path}...")
+        try:
+            # Try to remove the directory
+            shutil.rmtree(db_path)
+            os.makedirs(db_path, exist_ok=True)
+            logger.info("[RESET] Memory cleared. Starting fresh.")
+            return True
+        except OSError as e:
+            if e.errno == 16:  # Device or resource busy
+                logger.warning("Database file is locked. Attempting to close connections...")
+                # On Windows, we might need to wait or force close
+                import time
+                time.sleep(2)  # Wait a bit
+                try:
+                    shutil.rmtree(db_path)
+                    os.makedirs(db_path, exist_ok=True)
+                    logger.info("[RESET] Memory cleared after waiting.")
+                    return True
+                except Exception as e2:
+                    logger.error(f"Still failed to clear memory: {e2}")
+                    return False
+            else:
+                logger.error(f"Could not clear memory: {e}")
+                return False
+    else:
+        logger.info(f"No existing vector store found at {db_path}. Will create new.")
+        os.makedirs(db_path, exist_ok=True)
+        return True
 
 
 class VectorStore:

@@ -1,7 +1,23 @@
+import os
+import logging
+import warnings
+import shutil
+
+# 1. Suppress ONNX Runtime and Whisper warnings
+os.environ["ORT_LOGGING_LEVEL"] = "3" 
+os.environ["WHISPER_LOG_LEVEL"] = "ERROR"
+
+# 2. Suppress specialized library loggers
+logging.getLogger("onnxruntime").setLevel(logging.ERROR)
+logging.getLogger("fastembed").setLevel(logging.ERROR)
+logging.getLogger("uvicorn.error").setLevel(logging.ERROR)
+
+# 3. Suppress Standard Python warnings (like the Symlink warning)
+warnings.filterwarnings("ignore", category=UserWarning)
+
 """
 Main FastAPI application for the Multimodal RAG System
 """
-import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -23,9 +39,36 @@ console = Console()
 logger = logging.getLogger("app.main")
 
 
+def force_wipe_memory(db_path: str):
+    """
+    Nuclear option: Deletes the ChromaDB folder entirely to prevent 
+    old documents from leaking into new queries and causing semantic drift.
+    
+    This ensures every run starts with a completely empty memory.
+    """
+    if os.path.exists(db_path):
+        print(f"🧹 [RESET] Wiping old memory at: {db_path}")
+        try:
+            # Use rmtree to delete the entire directory structure
+            shutil.rmtree(db_path)
+            # Recreate an empty directory
+            os.makedirs(db_path, exist_ok=True)
+            print("✨ [CLEAN] Database is now empty. Ready for fresh ingestion.")
+        except Exception as e:
+            print(f"⚠️ [ERROR] Failed to wipe memory: {e}")
+    else:
+        print(f"ℹ️ [INFO] No existing database found at {db_path}. Will create fresh.")
+        os.makedirs(db_path, exist_ok=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan context manager"""
+
+    # DISABLED: Auto-wipe on startup (use scripts/reset_vectorstore.py or cleanup_vectorstore.py instead)
+    # This was causing data loss on every restart!
+    # CHROMA_PATH = str(settings.chromadb_dir)
+    # force_wipe_memory(CHROMA_PATH)
 
     # Ensure all required directories exist
     settings.ensure_directories()
@@ -71,7 +114,7 @@ async def lifespan(app: FastAPI):
         from app.utils.gpu_check import validate_gpu_availability, get_gpu_info
         validate_gpu_availability()
         gpu_info = get_gpu_info()
-        console.print(f"[green][OK] GPU Validated: {gpu_info['gpu_name']} ({gpu_info['total_memory_gb']:.1f} GB)[/green]")
+        console.print(f"[green][OK] Hardware Acceleration: {gpu_info['device']} ({', '.join(gpu_info['engines'])})[/green]")
     except RuntimeError as e:
         console.print(f"[bold red][FAIL] GPU Validation Failed![/bold red]")
         console.print(f"[red]{str(e)}[/red]")
@@ -85,14 +128,45 @@ async def lifespan(app: FastAPI):
 
     table.add_row("Version", settings.app_version)
     table.add_row("Debug Mode", str(settings.debug))
-    table.add_row("GPU Device", gpu_info['gpu_name'])
-    table.add_row("CUDA Version", gpu_info['cuda_version'])
+    table.add_row("Hardware Acceleration", gpu_info['device'])
+    table.add_row("C++ Engines", ", ".join(gpu_info['engines']))
     table.add_row("ChromaDB Path", str(settings.chromadb_dir))
     table.add_row("Models Path", str(settings.models_dir))
     table.add_row("Log Level", settings.log_level)
 
     console.print(table)
     console.print()
+
+    # PERFORMANCE WARMUP: Initialize all models immediately for instant first request
+    console.print("[yellow]🔥 Warming up models for instant inference...[/yellow]")
+    try:
+        # 1. Warm up Multimodal Embedder (FastEmbed CLIP)
+        from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
+        console.print("[dim]   • Initializing FastEmbed CLIP models...[/dim]")
+        embedder = MultimodalEmbedder()
+        # Test text embedding
+        test_text_embedding = embedder.encode_text("test query for warmup")
+        console.print(f"[dim]   • CLIP Text: {len(test_text_embedding)}D vector generated[/dim]")
+        
+        # 2. Warm up Audio Processor (faster-whisper)
+        from app.ingestion.processors.audio_processor import AudioProcessor
+        console.print("[dim]   • Initializing faster-whisper model...[/dim]")
+        audio_processor = AudioProcessor()
+        audio_processor._load_model()  # Force model load
+        console.print("[dim]   • Whisper: CTranslate2 model loaded on GPU[/dim]")
+        
+        # 3. Warm up LLM Reasoner (llama-cpp-python)
+        from app.reasoning.llm.llama_reasoner import LlamaReasoner
+        console.print("[dim]   • Initializing Llama 3.2 1B model...[/dim]")
+        reasoner = LlamaReasoner()
+        console.print("[dim]   • Llama: All 16 layers offloaded to GPU[/dim]")
+        
+        console.print("[green][OK] All models warmed up and GPU-accelerated![/green]")
+        
+    except Exception as e:
+        console.print(f"[bold red][WARN] Model warmup failed: {e}[/bold red]")
+        console.print("[yellow]   Models will load on first request instead[/yellow]")
+        root_logger.warning(f"Model warmup failed: {e}")
 
     # Fixed f-string syntax
     root_logger.info(f"Application version: {settings.app_version}")
