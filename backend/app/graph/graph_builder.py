@@ -11,6 +11,7 @@ from langchain_core.messages import HumanMessage, AIMessage
 from app.graph.state import GraphState
 from app.graph.nodes.query_analysis_node import QueryAnalysisNode
 from app.graph.nodes.retrieval_node import RetrievalNode
+from app.graph.nodes.gate_node import compatibility_gate
 from app.graph.nodes.evidence_evaluation_node import EvidenceEvaluationNode
 from app.graph.nodes.evidence_grader_node import evidence_grader
 from app.graph.nodes.conflict_detector_node import conflict_detector
@@ -32,6 +33,7 @@ class GraphBuilder:
         """Initialize all graph nodes"""
         self.nodes = {
             "query_analysis": QueryAnalysisNode(),
+            "compatibility_gate": compatibility_gate,  # Topic-Concept compatibility check
             "retrieval": RetrievalNode(),
             "evidence_grader": evidence_grader,  # GPU-accelerated evidence grading
             "conflict_detector": conflict_detector,  # GPU-accelerated conflict detection
@@ -71,10 +73,20 @@ class GraphBuilder:
         if self.graph is None:
             raise RuntimeError("Graph not initialized; call build_graph() first")
 
-        # Step 1: Query Analysis -> Retrieval
-        self.graph.add_edge("query_analysis", "retrieval")
+        # Step 1: Query Analysis -> Compatibility Gate
+        self.graph.add_edge("query_analysis", "compatibility_gate")
         
-        # Step 2: Retrieval -> Evidence Grading (filter irrelevant chunks)
+        # Step 2: Compatibility Gate -> Conditional routing
+        self.graph.add_conditional_edges(
+            "compatibility_gate",
+            self.route_after_gate,
+            {
+                "retrieval": "retrieval",
+                "refusal": "refusal"
+            }
+        )
+        
+        # Step 3: Retrieval -> Evidence Grading (filter irrelevant chunks)
         self.graph.add_edge("retrieval", "evidence_grader")
         
         # Step 3: Evidence Grading -> Conditional routing
@@ -92,9 +104,15 @@ class GraphBuilder:
         # Step 4: Conflict Detection -> Evidence Evaluation (legacy confidence)
         self.graph.add_edge("conflict_detector", "evidence_evaluation")
         
-        # Step 5: Evidence Evaluation -> Generation
-        # Generation node handles conflict-aware prompting internally
-        self.graph.add_edge("evidence_evaluation", "generation")
+        # Step 5: Evidence Evaluation -> Conditional routing
+        self.graph.add_conditional_edges(
+            "evidence_evaluation",
+            self.check_evidence_sufficiency,
+            {
+                "generation": "generation",
+                "refusal": "refusal"
+            }
+        )
         
         # Step 6: Generation/Refusal -> END
         self.graph.add_edge("generation", END)
@@ -122,14 +140,36 @@ class GraphBuilder:
             logger.warning(f"Evidence insufficient after grading (0 docs passed threshold). Routing to refusal.")
             return "refusal"
         
-        # Balanced semantic drift gate: refuse if average score is below 0.5
+        # Balanced semantic drift gate: refuse if average score is below 0.4
         # This catches topic mismatches while allowing relevant documents through
-        if avg_score < 0.5:
-            logger.warning(f"Evidence score too low (avg={avg_score:.3f} < 0.5). Topic mismatch detected. Routing to refusal.")
+        if avg_score < 0.4:
+            logger.warning(f"Evidence score too low (avg={avg_score:.3f} < 0.4). Topic mismatch detected. Routing to refusal.")
             return "refusal"
         
         logger.info(f"Evidence sufficient (avg score={avg_score:.3f}). Proceeding to conflict detection.")
         return "conflict_detector"
+
+    def route_after_gate(self, state: GraphState) -> str:
+        """
+        Route after compatibility gate: check if query is allowed.
+        """
+        if not state.get("is_allowed", True):
+            logger.info("[GATE] Query not allowed - routing to refusal")
+            return "refusal"
+        logger.info("[GATE] Query allowed - routing to retrieval")
+        return "retrieval"
+
+    def check_evidence_sufficiency(self, state: GraphState) -> str:
+        """
+        Gatekeeper edge for hallucination suppression.
+        """
+        if state["evidence_score"] < 0.4:
+            return "refusal"
+
+        if state.get("is_conflicting"):
+            return "generation"
+
+        return "generation"
 
     def get_graph_visualization(self) -> str:
         """Get a text representation of the graph structure"""

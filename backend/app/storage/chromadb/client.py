@@ -151,6 +151,83 @@ class ChromaDBClient:
             logger.error(f"Failed to get collection count: {e}")
             return 0
 
+    def get_unique_topics(self) -> List[str]:
+        """Get all unique document topics from the collection"""
+        try:
+            collection = self.get_collection()
+            results = collection.get()
+            
+            if not results or not results.get('metadatas'):
+                logger.warning("No documents found in collection")
+                return []
+            
+            topics = set()
+            for metadata in results['metadatas']:
+                if metadata and 'document_topic' in metadata:
+                    topic = metadata['document_topic']
+                    if topic and isinstance(topic, str):
+                        topics.add(topic)
+            
+            topic_list = sorted(list(topics))
+            logger.info(f"Found {len(topic_list)} unique topics: {topic_list}")
+            return topic_list
+            
+        except Exception as e:
+            logger.error(f"Failed to get unique topics: {e}")
+            return []
+    
+    def get_knowledge_catalog(self) -> Dict[str, Any]:
+        """Get complete knowledge catalog with topics and concepts"""
+        try:
+            collection = self.get_collection()
+            results = collection.get()
+            
+            if not results or not results.get('metadatas'):
+                logger.warning("No documents found in collection")
+                return {'topics': [], 'concepts': []}
+            
+            topics = set()
+            concepts = set()
+            
+            for metadata in results['metadatas']:
+                if metadata:
+                    # Collect topics
+                    if 'document_topic' in metadata:
+                        topic = metadata['document_topic']
+                        if topic and isinstance(topic, str):
+                            topics.add(topic.lower())
+                    
+                    # Collect concepts
+                    if 'document_concepts' in metadata:
+                        doc_concepts = metadata['document_concepts']
+                        if isinstance(doc_concepts, str):
+                            # Handle JSON string or comma-separated
+                            try:
+                                import json
+                                concept_list = json.loads(doc_concepts)
+                            except:
+                                concept_list = [c.strip() for c in doc_concepts.split(',')]
+                            
+                            for concept in concept_list:
+                                if concept:
+                                    concepts.add(concept.lower())
+                        elif isinstance(doc_concepts, list):
+                            for concept in doc_concepts:
+                                if concept:
+                                    concepts.add(str(concept).lower())
+            
+            catalog = {
+                'topics': sorted(list(topics)),
+                'concepts': sorted(list(concepts))
+            }
+            
+            logger.info(f"Knowledge catalog: {len(catalog['topics'])} topics, {len(catalog['concepts'])} concepts")
+            return catalog
+            
+        except Exception as e:
+            logger.error(f"Failed to get knowledge catalog: {e}")
+            return {'topics': [], 'concepts': []}
+
     def reset_collection(self):
         """Reset the entire collection"""
         try:

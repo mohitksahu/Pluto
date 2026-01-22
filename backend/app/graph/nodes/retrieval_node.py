@@ -15,8 +15,16 @@ class RetrievalNode:
         # MODALITY-AGNOSTIC RETRIEVAL: Accept ALL evidence regardless of modality
         # No intent classification, no filtering - let the LLM see everything
         
-        expanded_queries = state.get('expanded_queries', [])
         query = state.get('query', '')
+        if not query:
+            logger.warning("No query provided, skipping retrieval")
+            state['retrieved_documents'] = []
+            return state
+        
+        # NOTE: Topic/concept filtering is now handled by the compatibility_gate node
+        # This node focuses purely on retrieval - no filtering applied
+        
+        expanded_queries = state.get('expanded_queries', [])
         logger.info(f"[RETRIEVAL] Retrieving for {len(expanded_queries)} queries: {expanded_queries}")
         
         all_results = []

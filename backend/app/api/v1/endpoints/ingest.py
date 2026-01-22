@@ -83,6 +83,19 @@ async def ingest_file(
 
         if result.get('status') == 'success':
             logger.info(f"Successfully ingested {file.filename}: {result.get('stored_chunks', 0)} chunks stored in vector DB")
+            
+            # Update topic catalog after successful ingestion
+            try:
+                from app.storage.chromadb.client import ChromaDBClient
+                from app.utils.topic_catalog_logger import log_topic_catalog
+                
+                chroma_client = ChromaDBClient()
+                current_topics = chroma_client.get_unique_topics()
+                log_topic_catalog(current_topics)
+                logger.info(f"Topic catalog updated: {len(current_topics)} topics")
+            except Exception as e:
+                logger.warning(f"Failed to update topic catalog: {e}")
+            
             return result
         else:
             raise HTTPException(

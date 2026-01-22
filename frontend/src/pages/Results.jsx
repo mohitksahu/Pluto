@@ -23,8 +23,11 @@ function Results() {
   // Map backend response to frontend component expectations
   const responseData = {
     content: results.response,
+    refusal: results.refusal,
     confidence: results.confidence_score,
     citations: results.cited_sources || [],
+    conflicts: results.conflicts || [],
+    assumptions: results.assumptions || [],
     processingTime: results.processing_time
   };
 

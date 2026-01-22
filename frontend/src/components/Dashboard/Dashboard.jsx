@@ -149,6 +149,9 @@ export default function Dashboard() {
     // Set loading state
     setMessagesLoading(true);
     setEvidenceLoading(true);
+    
+    // Clear evidence while loading to prevent showing old data
+    setEvidenceData(null);
 
     const startTime = Date.now();
 
@@ -161,50 +164,69 @@ export default function Dashboard() {
 
       const processingTime = ((Date.now() - startTime) / 1000).toFixed(1);
 
-      // FIX 4 & 6: Render ONLY response.answer (stable contract)
-      // Backend sends plain text answer - NEVER raw LLM output
+      // Check for refusal first
+      let content;
+      let isRefusal = false;
+      
+      if (response.refusal) {
+        content = response.refusal;
+        isRefusal = true;
+      } else {
+        content = response.response || 'No response received';
+      }
+
+      // Create AI message
       const aiMessage = {
         id: Date.now() + 1,
         type: 'ai',
-        content: response.answer || 'No response received',  // FIX 4: Use only 'answer' field
+        content: content,
         timestamp: new Date(),
         citations: (response.sources || []).map(source => 
-          source.file_name || 'Unknown'
+          typeof source === 'string' ? source : (source.file_name || source.filename || 'Unknown')
         ),
         processingTime: processingTime
       };
-      setMessages(prev => prev.filter(msg => !msg.isLoading).concat(aiMessage));
-
-      // FIX 1.4: Update evidence with per-source confidence (deduplicated at source level)
-      // Backend sends 'sources' array (unique filenames) and 'confidence_per_source' object
-      const sourcesArray = response.sources || [];
-      const confidencePerSource = response.confidence_per_source || {};
       
-      // FIX 1.4: Render sources ONCE per file (not per chunk)
-      const evidenceCards = sourcesArray.map((filename, index) => {
-        // Use per-source confidence from backend
-        const confidencePercent = confidencePerSource[filename] || response.confidence || 0;
+      // First, update messages to show the AI response
+      setMessages(prev => prev.filter(msg => !msg.isLoading).concat(aiMessage));
+      
+      // Wait a brief moment before showing evidence (better UX)
+      setTimeout(() => {
+        // FIX 1.4: Update evidence with per-source confidence (deduplicated at source level)
+        // Backend sends 'sources' array (unique filenames) and 'confidence_per_source' object
+        const sourcesArray = response.sources || [];
+        const confidencePerSource = response.confidence_per_source || {};
         
-        return {
-          id: index,
-          filename: filename,
-          timestamp: 'Just now',
-          confidence: confidencePercent,
-          excerpt: '',  // No chunk-level data in frontend
-          modality: 'text',  // Infer from extension if needed
-          fileType: 'text'
-        };
-      });
+        // FIX 1.4: Render sources ONCE per file (not per chunk)
+        const evidenceCards = sourcesArray.map((filename, index) => {
+          // Use per-source confidence from backend (convert 0-1 to 0-100)
+          const confidenceRaw = confidencePerSource[filename] ?? response.confidence_score ?? 0;
+          const confidencePercent = Math.round(confidenceRaw * 100);
+          
+          return {
+            id: index,
+            filename: filename,
+            timestamp: 'Just now',
+            confidence: confidencePercent,
+            excerpt: '',  // No chunk-level data in frontend
+            modality: 'text',  // Infer from extension if needed
+            fileType: 'text'
+          };
+        });
 
-      // Use global confidence from stable response contract
-      const globalConfidence = response.confidence ?? 0;
+        // Use global confidence from stable response contract (convert 0-1 to 0-100)
+        const globalConfidence = Math.round((response.confidence_score ?? response.confidence ?? 0) * 100);
 
-      setEvidenceData({
-        confidence: globalConfidence,
-        sources: sourcesArray.length,
-        cards: evidenceCards,
-        conflictsDetected: response.conflicts_detected || false
-      });
+        setEvidenceData({
+          confidence: globalConfidence,
+          sources: sourcesArray.length,
+          cards: evidenceCards,
+          conflictsDetected: response.conflicts_detected || false,
+          conflicts: response.conflicts || []
+        });
+        
+        setEvidenceLoading(false);
+      }, 300); // 300ms delay for smoother UX
 
     } catch (error) {
       console.error('Query failed:', error);
@@ -228,6 +250,12 @@ export default function Dashboard() {
         timestamp: new Date(),
         isError: true
       };
+
+      // Note: evidenceLoading is set to false in the setTimeout above for success case
+      // For error case, set it here
+      if (!evidenceData) {
+        setEvidenceLoading(false);
+      }
       setMessages(prev => prev.filter(msg => !msg.isLoading).concat(errorMessage));
 
       // Clear evidence on error

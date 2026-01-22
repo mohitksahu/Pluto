@@ -168,6 +168,24 @@ async def lifespan(app: FastAPI):
         console.print("[yellow]   Models will load on first request instead[/yellow]")
         root_logger.warning(f"Model warmup failed: {e}")
 
+    # Load and log topic catalog for observability
+    console.print("[yellow]📚 Loading knowledge base topic catalog...[/yellow]")
+    try:
+        from app.storage.chromadb.client import ChromaDBClient
+        from app.utils.topic_catalog_logger import log_topic_catalog
+        
+        chroma_client = ChromaDBClient()
+        current_topics = chroma_client.get_unique_topics()
+        
+        if current_topics:
+            log_topic_catalog(current_topics)
+            console.print(f"[green][OK] Knowledge base covers {len(current_topics)} topics: {', '.join(current_topics)}[/green]")
+        else:
+            console.print("[yellow][INFO] Knowledge base is empty - upload documents to begin[/yellow]")
+    except Exception as e:
+        console.print(f"[yellow][WARN] Topic catalog logging failed: {e}[/yellow]")
+        root_logger.warning(f"Topic catalog logging failed: {e}")
+
     # Fixed f-string syntax
     root_logger.info(f"Application version: {settings.app_version}")
     root_logger.info(f"Debug mode: {settings.debug}")

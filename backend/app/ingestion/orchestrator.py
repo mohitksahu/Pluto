@@ -2,6 +2,7 @@
 Ingestion Orchestrator - Connects ingestion to vector storage
 """
 import logging
+import re
 from pathlib import Path
 from typing import List, Dict, Any
 import uuid
@@ -9,6 +10,7 @@ import uuid
 from app.ingestion.ingestion_service import IngestionService
 from app.storage.vector_store import VectorStore
 from app.embeddings.manager import EmbeddingsManager
+from app.reasoning.llm.llama_reasoner import LlamaReasoner
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -21,6 +23,7 @@ class IngestionOrchestrator:
         self.ingestion_service = IngestionService()
         self.vector_store = VectorStore()
         self.embeddings_manager = EmbeddingsManager()
+        self.llama_reasoner = LlamaReasoner()
         logger.info("IngestionOrchestrator initialized")
 
     def ingest_and_store(self, file_path: Path, 
@@ -78,14 +81,20 @@ class IngestionOrchestrator:
                     'stored_chunks': 0
                 }
 
-            # Step 3: Add embeddings and prepare for vector store
+            # Step 3: Extract document topic and concepts using Llama
+            document_topic, document_concepts = self._extract_document_knowledge(chunks, file_path)
+            logger.info(f"[KNOWLEDGE EXTRACTION] Topic: '{document_topic}', Concepts: {document_concepts[:5]}...")
+            
+            # Step 4: Add embeddings and prepare for vector store with knowledge metadata
             prepared_chunks = self._prepare_chunks_for_storage(
                 chunks,
                 file_path,
-                processing_result
+                processing_result,
+                document_topic,
+                document_concepts
             )
 
-            # Step 4: Store in vector database
+            # Step 5: Store in vector database
             storage_result = self.vector_store.add_documents(prepared_chunks)
 
             logger.info(f"Ingestion complete: {storage_result.get('count', 0)} chunks stored")
@@ -108,15 +117,19 @@ class IngestionOrchestrator:
 
     def _prepare_chunks_for_storage(self, chunks: List[Dict], 
                                    file_path: Path,
-                                   processing_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+                                   processing_result: Dict[str, Any],
+                                   document_topic: str = 'Unknown',
+                                   document_concepts: List[str] = None) -> List[Dict[str, Any]]:
         """Prepare chunks with embeddings for vector storage"""
+        if document_concepts is None:
+            document_concepts = []
         prepared = []
 
         for i, chunk in enumerate(chunks):
             # Generate unique ID if not present
             chunk_id = chunk.get('chunk_id') or f"{file_path.stem}_{i}_{uuid.uuid4().hex[:8]}"
 
-            # Prepare chunk dictionary with complete metadata
+            # Prepare chunk dictionary with complete metadata including document topic and concepts
             prepared_chunk = {
                 'chunk_id': chunk_id,
                 'content': chunk.get('content', chunk.get('text', '')),
@@ -132,6 +145,8 @@ class IngestionOrchestrator:
                     'file_size': processing_result.get('file_size', 0),
                     'processor_type': processing_result.get('processor_type', 'unknown'),
                     'chunking_strategy': processing_result.get('chunking_strategy', 'unknown'),
+                    'document_topic': document_topic,
+                    'document_concepts': ','.join(document_concepts),  # Store as comma-separated string
                     **chunk.get('metadata', {})
                 }
             }
@@ -162,6 +177,100 @@ class IngestionOrchestrator:
             prepared.append(prepared_chunk)
 
         return prepared
+
+    def _extract_document_knowledge(self, chunks: List[Dict], file_path: Path) -> tuple:
+        """
+        Extract both topic and key concepts from document using Llama.
+        
+        Args:
+            chunks: List of document chunks
+            file_path: Path to the source file
+            
+        Returns:
+            Tuple of (document_topic, document_concepts)
+        """
+        from app.utils.topic_utils import clean_llm_topic_response
+        
+        try:
+            # Combine first 3 chunks for knowledge extraction
+            sample_text = " ".join([
+                c.get('content', c.get('text', ''))
+                for c in chunks[:3]
+            ])[:1500]  # Limit to 1500 chars
+            
+            if not sample_text.strip():
+                logger.warning(f"No text content for knowledge extraction from {file_path.name}")
+                return self._fallback_topic_from_filename(file_path), []
+            
+            # Extract both topic and concepts with STRICT formatting
+            knowledge_prompt = f"""Extract the TOPIC (1-3 words) and KEY CONCEPTS (5-15 important nouns/entities) from this document.
+
+Format:
+Topic: [topic name]
+Concepts: [concept1, concept2, concept3, ...]
+
+Examples:
+Document about plants: Topic: Plant Biology | Concepts: photosynthesis, chlorophyll, carbon dioxide, sunlight, glucose, oxygen, leaves, chloroplasts
+Document about AI: Topic: Artificial Intelligence | Concepts: neural networks, machine learning, algorithms, training data, models, inference
+
+Document excerpt:
+{sample_text}
+
+Output:"""
+            
+            knowledge_response = self.llama_reasoner.generate(
+                prompt=knowledge_prompt,
+                max_tokens=80,
+                temperature=0.0,
+                stop_sequences=["\n\n", "Document:", "Example"]
+            )
+            
+            # Parse response
+            document_topic = "Unknown"
+            document_concepts = []
+            
+            lines = knowledge_response.strip().split('|')
+            for line in lines:
+                line = line.strip()
+                if line.lower().startswith('topic:'):
+                    raw_topic = line.replace('Topic:', '').replace('topic:', '').strip()
+                    document_topic = clean_llm_topic_response(raw_topic)
+                    logger.debug(f"[TOPIC EXTRACTION] Raw: '{raw_topic}' -> Cleaned: '{document_topic}'")
+                elif line.lower().startswith('concepts:'):
+                    concepts_str = line.replace('Concepts:', '').replace('concepts:', '').strip()
+                    document_concepts = [c.strip().lower() for c in concepts_str.split(',') if c.strip()]
+            
+            # Validate and apply fallbacks
+            if not document_topic or len(document_topic) < 3:
+                logger.warning(f"Topic extraction failed, using filename fallback")
+                document_topic = self._fallback_topic_from_filename(file_path)
+            
+            if not document_concepts:
+                logger.warning(f"Concept extraction failed, extracting from text")
+                from app.utils.topic_utils import extract_concepts_from_text
+                document_concepts = extract_concepts_from_text(sample_text, max_concepts=15)
+            
+            # Limit concepts to reasonable number
+            document_concepts = document_concepts[:20]
+            
+            logger.info(f"[KNOWLEDGE] Extracted from {file_path.name}: topic='{document_topic}', {len(document_concepts)} concepts")
+            return document_topic, document_concepts
+            
+        except Exception as e:
+            logger.error(f"Knowledge extraction failed for {file_path.name}: {e}")
+            return self._fallback_topic_from_filename(file_path), []
+    
+    def _fallback_topic_from_filename(self, file_path: Path) -> str:
+        """Extract topic from filename as last resort"""
+        # Remove extension and clean filename
+        name = file_path.stem
+        # Remove common separators and numbers
+        name = re.sub(r'[_\-\d]+', ' ', name)
+        # Take first 1-3 words
+        words = name.split()[:3]
+        topic = ' '.join(words).title()
+        logger.info(f"[FALLBACK] Using filename-based topic: '{topic}'")
+        return topic if topic else "General"
 
     def ingest_batch(self, file_paths: List[Path],
                     chunking_strategy: str = "character",

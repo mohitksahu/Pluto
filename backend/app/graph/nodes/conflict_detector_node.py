@@ -30,12 +30,27 @@ class ConflictDetector:
         """
         content1 = doc1.get('content', '')[:1500]
         content2 = doc2.get('content', '')[:1500]
-        source1 = doc1.get('source_type', 'unknown')
-        source2 = doc2.get('source_type', 'unknown')
         
-        # Get source identifiers
-        source1_name = doc1.get('metadata', {}).get('file_path', f'{source1}_source')
-        source2_name = doc2.get('metadata', {}).get('file_path', f'{source2}_source')
+        # Get source identifiers from metadata
+        metadata1 = doc1.get('metadata', {})
+        metadata2 = doc2.get('metadata', {})
+        
+        # Extract filename from path (handle Windows and Unix paths)
+        source1_path = metadata1.get('source_file') or metadata1.get('file_path', 'Unknown')
+        source2_path = metadata2.get('source_file') or metadata2.get('file_path', 'Unknown')
+        
+        # Normalize and extract just the filename
+        if isinstance(source1_path, str):
+            source1_path = source1_path.replace('\\', '/').replace('\\', '/')
+            source1_name = source1_path.split('/')[-1] if '/' in source1_path else source1_path
+        else:
+            source1_name = 'Unknown'
+            
+        if isinstance(source2_path, str):
+            source2_path = source2_path.replace('\\', '/').replace('\\', '/')
+            source2_name = source2_path.split('/')[-1] if '/' in source2_path else source2_path
+        else:
+            source2_name = 'Unknown'
         
         system_prompt = """You are a conflict detection expert. Your task is to identify contradictory information between two evidence sources.
 
@@ -79,7 +94,8 @@ Do these sources provide contradictory information relevant to the question?"""
             has_conflict = 'yes' in conflict_line
             
             if has_conflict and description_line and 'no conflict' not in description_line.lower():
-                conflict_desc = f"{source1_name} vs {source2_name}: {description_line}"
+                # Format conflict description for frontend yellow warning box
+                conflict_desc = f"Conflict between {source1_name} and {source2_name}: {description_line}"
                 logger.info(f"Conflict detected: {conflict_desc}")
                 return conflict_desc
             else:
@@ -122,10 +138,13 @@ Do these sources provide contradictory information relevant to the question?"""
         
         for (idx1, doc1), (idx2, doc2) in pairs:
             # Skip pairs from the same source file
-            source1 = doc1.get('metadata', {}).get('file_path', '')
-            source2 = doc2.get('metadata', {}).get('file_path', '')
+            metadata1 = doc1.get('metadata', {})
+            metadata2 = doc2.get('metadata', {})
             
-            if source1 and source2 and source1 == source2:
+            source1_path = metadata1.get('source_file') or metadata1.get('file_path', '')
+            source2_path = metadata2.get('source_file') or metadata2.get('file_path', '')
+            
+            if source1_path and source2_path and source1_path == source2_path:
                 continue  # Same source file, skip
             
             conflict = self.check_conflict(doc1, doc2, query)

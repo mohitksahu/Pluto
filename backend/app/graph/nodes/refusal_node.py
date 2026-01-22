@@ -21,37 +21,36 @@ class RefusalNode:
             query = state.get('query', '')
             logger.info(f"Generating refusal for query: {query[:50]}...")
 
-            # Determine refusal reason with helpful context
-            retrieved_docs = state.get('retrieved_documents', [])
-            evidence_scores = state.get('evidence_scores', [])
-            
-            if not retrieved_docs or len(retrieved_docs) == 0:
-                # No documents found at all
-                reason = f"I cannot answer the question: '{query}'.\n\nReason: No supporting evidence was found in the uploaded documents.\n\nSuggestion: Please ensure relevant files are uploaded and try again."
-            elif evidence_scores and all(score < 0.5 for score in evidence_scores):
-                # Documents found but all irrelevant (topic mismatch)
-                reason = f"I cannot answer the question: '{query}'.\n\nReason: The uploaded documents do not contain information relevant to this question. The available content appears to be about different topics.\n\nSuggestion: Upload documents that specifically address this topic."
+            if state.get("is_out_of_scope") or not state.get("is_allowed", True):
+                query_topic = state.get('query_topic', 'Unknown')
+                query_concepts = state.get('query_concepts', [])
+                kb_summary = state.get('knowledge_base_summary', {})
+                document_topics = kb_summary.get('topics', [])
+                document_concepts = kb_summary.get('concepts', [])
+                
+                topic_list = ', '.join(document_topics) if document_topics else 'Unknown'
+                concept_preview = ', '.join(document_concepts[:10]) if document_concepts else 'Unknown'
+                
+                refusal_text = (
+                    f"I cannot answer the question: '{query}'.\n\n"
+                    f"Reason: Topic/Concept Mismatch. Your question is about '{query_topic}' "
+                    f"with concepts {query_concepts}, but my current knowledge base only contains:\n"
+                    f"  - Topics: {topic_list}\n"
+                    f"  - Sample Concepts: {concept_preview}{'...' if len(document_concepts) > 10 else ''}\n\n"
+                    f"Suggestion: Please upload documents relevant to '{query_topic}'."
+                )
             else:
-                # Generic insufficient evidence
-                reason = f"I cannot answer the question: '{query}'.\n\nReason: Insufficient evidence to provide a confident answer.\n\nSuggestion: Additional or more detailed documents may be needed."
+                refusal_text = (
+                    f"I cannot answer the question: '{query}'.\n\n"
+                    f"Reason: No supporting evidence was found in the knowledge base.\n"
+                    f"Suggestion: Please verify that relevant documents are uploaded."
+                )
 
-            # Structured refusal response
-            refusal_response = {
-                "refusal": True,
-                "reason": reason,
-                "answer": None,
-                "confidence": 0.0,
-                "cited_sources": []
+            return {
+                **state,
+                "final_response": refusal_text,
+                "status": "refused"
             }
-
-            # Set state with refusal message
-            state['final_response'] = reason
-            state['confidence_score'] = 0.0
-            state['cited_sources'] = []
-            state['evidence_sufficient'] = False
-
-            logger.info(f"Refusal generated: {reason}")
-            return state
 
         except Exception as e:
             logger.error(f"Refusal generation failed: {e}")

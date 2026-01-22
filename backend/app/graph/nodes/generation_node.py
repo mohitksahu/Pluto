@@ -32,19 +32,27 @@ class GenerationNode:
             )
             answer_text = answer_text.strip()
             
+            # Remove escaped quotes and unwanted formatting
+            answer_text = answer_text.strip('"\'\'\'\'"')
+            
             # Remove any accidental repetitions
             answer_text = self._remove_repetitions(answer_text)
+            
+            # Add source citations using bracketed notation
+            answer_text = self._add_citations(answer_text, retrieved_docs)
             
             logger.info(f"[GENERATION] LLaMA output (conflict-aware={is_conflicting}): {answer_text[:100]}...")
             
             # Store plain text answer in state
             state['final_response'] = answer_text
+            state['status'] = 'success'
             
             return state
             
         except Exception as e:
             logger.error(f"Generation failed: {e}")
             state['final_response'] = "An error occurred during response generation."
+            state['status'] = 'error'
             return state
 
     def _build_plain_text_prompt(self, retrieved_docs: list, query: str) -> str:
@@ -129,3 +137,47 @@ Answer (acknowledge conflict, present both sides):"""
                 seen.add(sentence.lower())
                 unique_sentences.append(sentence)
         return '. '.join(unique_sentences) + ('.' if unique_sentences else '')
+    
+    def _add_citations(self, text: str, documents: list) -> str:
+        """Add source citations to the answer using bracketed notation."""
+        if not documents:
+            return text
+        
+        # Get unique sources with page numbers
+        citations = []
+        seen_sources = set()
+        
+        for doc in documents[:5]:  # Top 5 sources
+            metadata = doc.get('metadata', {})
+            source_path = metadata.get('source_file') or metadata.get('file_path', 'Unknown')
+            
+            # Extract filename from full path (handle Windows and Unix paths)
+            if isinstance(source_path, str):
+                # Normalize path separators (handle both \ and /)
+                source_path = source_path.replace('\\', '/').replace('\\', '/')
+                # Extract just the filename
+                if '/' in source_path:
+                    filename = source_path.split('/')[-1]
+                else:
+                    filename = source_path
+            else:
+                filename = 'Unknown'
+            
+            page = metadata.get('page_number')
+            
+            # Create citation string
+            if page:
+                citation = f"{filename}, Page {page}"
+            else:
+                citation = filename
+            
+            if citation not in seen_sources:
+                seen_sources.add(citation)
+                citations.append(citation)
+        
+        # Append citations to answer
+        if citations:
+            citation_text = " [" + "; ".join(citations) + "]"
+            return text + citation_text
+        
+        return text
