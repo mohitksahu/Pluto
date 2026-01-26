@@ -24,6 +24,11 @@ def normalize_topic(topic: str) -> str:
     # Convert to lowercase
     normalized = topic.lower().strip()
     
+    # Remove common filler words and phrases
+    fillers = ["key concepts:", "handout", "introduction to", "chapter", "overview"]
+    for word in fillers:
+        normalized = normalized.replace(word, "")
+    
     # Replace multiple spaces with single space
     normalized = re.sub(r'\s+', ' ', normalized)
     

@@ -4,8 +4,8 @@ Binary text-based check before retrieval to prevent semantic overlap hallucinati
 """
 import logging
 from app.graph.state import GraphState
-from app.storage.chromadb.client import ChromaDBClient
-from app.utils.topic_utils import topics_match, concepts_match
+from app.storage.vector_store import VectorStore
+from app.utils.topic_utils import normalize_topic
 
 logger = logging.getLogger(__name__)
 
@@ -15,57 +15,108 @@ class CompatibilityGateNode:
     Binary gate that checks if query topics/concepts exist in knowledge base.
     Prevents retrieval when query is clearly out of scope.
     """
-    
+
     def __init__(self):
-        self.chroma_client = ChromaDBClient()
-    
+        self.vector_store = VectorStore()
+        self.llm = None  # Lazy-loaded on first semantic check
+
+    def _get_llm(self):
+        """Lazy load LLM only when needed for semantic fallback"""
+        if self.llm is None:
+            from app.reasoning.llm.llama_reasoner import LlamaReasoner
+            self.llm = LlamaReasoner()
+        return self.llm
+
+    def check_semantic_relationship(self, query_topic: str, doc_topics: list) -> bool:
+        """
+        Asks LLM if the topics are related to handle synonyms/typos.
+        This is a fallback when strict string matching fails.
+        """
+        if not query_topic or not doc_topics:
+            return False
+        
+        topics_str = ", ".join(doc_topics)
+        prompt = f"""Task: Determine if the Query Topic belongs to the Knowledge Base.
+Query Topic: {query_topic}
+Knowledge Base Topics: {topics_str}
+
+Is '{query_topic}' related to or a sub-topic of the Knowledge Base? 
+Respond with exactly YES or NO."""
+        
+        try:
+            llm = self._get_llm()
+            response = llm.generate(prompt=prompt, max_tokens=10, temperature=0.0)
+            result = "YES" in response.strip().upper()
+            logger.info(f"[GATE] LLM semantic check: '{query_topic}' -> {response.strip()}")
+            return result
+        except Exception as e:
+            logger.error(f"[GATE] Semantic check failed: {e}")
+            return False
+
     async def run(self, state: GraphState) -> GraphState:
         """
-        Check if query is compatible with knowledge base.
-        
-        Logic:
-        1. If query topic matches any document topic → ALLOW
-        2. If ANY query concept matches knowledge concepts → ALLOW
-        3. Otherwise → REFUSE
+        Check if query is compatible with knowledge base using direct catalog matching.
+
+        Uses direct catalog lookup instead of VectorStore.query() safeguards.
         """
-        query_topic = state.get('query_topic', 'Unknown')
-        query_concepts = state.get('query_concepts', [])
-        
-        logger.info(f"[GATE] Checking compatibility for topic='{query_topic}', concepts={query_concepts}")
-        
-        # Fetch knowledge catalog
-        catalog = self.chroma_client.get_knowledge_catalog()
-        state['knowledge_base_summary'] = catalog
-        
-        document_topics = catalog.get('topics', [])
-        document_concepts = catalog.get('concepts', [])
-        
-        logger.info(f"[GATE] Knowledge base: {len(document_topics)} topics, {len(document_concepts)} concepts")
-        
-        # Empty knowledge base → allow (will fail later at retrieval with proper message)
-        if not document_topics and not document_concepts:
-            logger.warning("[GATE] Empty knowledge base - allowing query")
-            state['is_allowed'] = True
+        query_text = state.get('query', '')
+
+        try:
+            # Get query topic and concepts from state (assumed to be extracted earlier)
+            query_topic = normalize_topic(state.get("query_topic", ""))
+            query_concepts = [normalize_topic(c) for c in state.get("query_concepts", [])]
+            
+            # Fetch current Knowledge Catalog from Qdrant
+            catalog = self.vector_store.get_knowledge_catalog()
+            doc_topics = [normalize_topic(t) for t in catalog["topics"]]
+            doc_concepts = [normalize_topic(c) for c in catalog["concepts"]]
+
+            logger.info(f"[GATE] Checking Query Topic: '{query_topic}' against Doc Topics: {doc_topics}")
+
+            # RULE 1: Direct Concept Match (Highest Priority)
+            # If the user asks about 'photosynthesis' and 'photosynthesis' is a concept in our PDF...
+            for concept in query_concepts:
+                if concept in doc_concepts or concept in "".join(doc_topics):
+                    logger.info(f"[GATE] Direct concept match: {concept}")
+                    state["is_allowed"] = True
+                    state["gate_reason"] = f"concept_match: {concept}"
+                    return state
+
+            # RULE 2: Fuzzy Topic Match
+            # Does 'Biology' relate to 'Photosynthesis Key Concepts'?
+            # We check if one is a substring of the other or overlaps
+            for doc_t in doc_topics:
+                if query_topic in doc_t or doc_t in query_topic:
+                    logger.info(f"[GATE] Fuzzy topic match: {query_topic} <-> {doc_t}")
+                    state["is_allowed"] = True
+                    state["gate_reason"] = f"fuzzy_topic_match: {query_topic} <-> {doc_t}"
+                    return state
+
+            # RULE 3: Semantic Fallback (Smartest)
+            # If strict checks fail, ask the LLM (handles "Neuron" -> "Nervous System")
+            logger.info("[GATE] No string match found. Attempting semantic fallback...")
+            if self.check_semantic_relationship(query_topic, doc_topics):
+                logger.info(f"[GATE] Semantic match confirmed by LLM.")
+                state["is_allowed"] = True
+                state["gate_reason"] = "semantic_match_llm"
+                return state
+
+            # RULE 4: Refusal
+            logger.warning("[GATE] No match found. Blocking.")
+            state["is_allowed"] = False
+            state["gate_reason"] = "no_match"
+            state["refusal_explanation"] = f"Your question about '{query_topic}' is not covered by the uploaded documents."
+            state["is_out_of_scope"] = True
             return state
-        
-        # Rule 1: Topic match
-        if topics_match(query_topic, document_topics):
-            logger.info(f"[GATE] CHECK Topic match: '{query_topic}' matches KB topics")
-            state['is_allowed'] = True
+
+        except Exception as e:
+            logger.error(f"[GATE] Failed to check compatibility: {e}")
+            # Failure safety: default to refusal
+            state['is_allowed'] = False
+            state['gate_reason'] = f"compatibility_check_failed: {str(e)}"
+            state['refusal_explanation'] = "Unable to verify if your question is within the scope of uploaded documents. Please try rephrasing or check document content."
+            state['is_out_of_scope'] = True
             return state
-        
-        # Rule 2: Concept match
-        if concepts_match(query_concepts, document_concepts):
-            logger.info(f"[GATE] CHECK Concept match: {query_concepts} overlaps with KB concepts")
-            state['is_allowed'] = True
-            return state
-        
-        # No match → refuse
-        logger.warning(f"[GATE] FAIL No match: Query incompatible with knowledge base")
-        state['is_allowed'] = False
-        state['is_out_of_scope'] = True
-        
-        return state
 
 
 # Singleton instance

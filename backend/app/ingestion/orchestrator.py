@@ -127,7 +127,7 @@ class IngestionOrchestrator:
 
         for i, chunk in enumerate(chunks):
             # Generate unique ID if not present
-            chunk_id = chunk.get('chunk_id') or f"{file_path.stem}_{i}_{uuid.uuid4().hex[:8]}"
+            chunk_id = chunk.get('chunk_id') or str(uuid.uuid4())
 
             # Prepare chunk dictionary with complete metadata including document topic and concepts
             prepared_chunk = {
@@ -140,13 +140,13 @@ class IngestionOrchestrator:
                 'total_chunks': chunk.get('total_chunks', len(chunks)),
                 'prev_chunk_id': chunk.get('prev_chunk_id'),
                 'next_chunk_id': chunk.get('next_chunk_id'),
+                'document_topic': document_topic,
+                'document_concepts': document_concepts,  # Store as list
                 'metadata': {
                     'file_name': file_path.name,
                     'file_size': processing_result.get('file_size', 0),
                     'processor_type': processing_result.get('processor_type', 'unknown'),
                     'chunking_strategy': processing_result.get('chunking_strategy', 'unknown'),
-                    'document_topic': document_topic,
-                    'document_concepts': ','.join(document_concepts),  # Store as comma-separated string
                     **chunk.get('metadata', {})
                 }
             }
@@ -203,15 +203,23 @@ class IngestionOrchestrator:
                 return self._fallback_topic_from_filename(file_path), []
             
             # Extract both topic and concepts with STRICT formatting
-            knowledge_prompt = f"""Extract the TOPIC (1-3 words) and KEY CONCEPTS (5-15 important nouns/entities) from this document.
+            knowledge_prompt = f"""Analyze this document and extract:
+1. Main Topic (2-3 words maximum)
+2. Key Concepts (10-15 specific technical nouns ONLY - no verbs, adjectives, or common words)
+
+RULES FOR CONCEPTS:
+- Extract ONLY important technical nouns (e.g., "photosynthesis", "mitochondria", "neural network")
+- NO common words like "both", "inside", "outside", "process", "system"
+- NO verbs or adjectives
+- Focus on domain-specific terminology
 
 Format:
 Topic: [topic name]
 Concepts: [concept1, concept2, concept3, ...]
 
 Examples:
-Document about plants: Topic: Plant Biology | Concepts: photosynthesis, chlorophyll, carbon dioxide, sunlight, glucose, oxygen, leaves, chloroplasts
-Document about AI: Topic: Artificial Intelligence | Concepts: neural networks, machine learning, algorithms, training data, models, inference
+Document about plants: Topic: Plant Biology | Concepts: photosynthesis, chlorophyll, carbon dioxide, sunlight, glucose, oxygen, chloroplasts, stomata, mesophyll
+Document about AI: Topic: Artificial Intelligence | Concepts: neural networks, machine learning, algorithms, training data, models, inference, backpropagation, gradient descent
 
 Document excerpt:
 {sample_text}

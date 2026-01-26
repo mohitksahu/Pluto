@@ -3,7 +3,7 @@
 Acid Test: Multimodal RAG Alignment (Fully Automated)
 1. Generates a sample image and text file if not present
 2. Uploads both to the /ingest endpoint
-3. Queries ChromaDB for semantic similarity
+3. Queries Qdrant for semantic similarity
 4. Prints a clear success rate
 """
 import requests
@@ -57,15 +57,15 @@ time.sleep(5)
 
 success_count = int(image_found) + int(text_found)
 success_count = int(image_found) + int(text_found)
-# Step C: Query ChromaDB
+# Step C: Query Qdrant
 query = {"query": "crimson electronics", "top_k": 3, "collection": "pluto_main"}
 resp_query = requests.post(QUERY_URL, json=query)
 print("Query status:", resp_query.status_code)
 results = resp_query.json()
 
-# --- TRUTH CHECK: Print the full ChromaDB results for inspection ---
+# --- TRUTH CHECK: Print the full Qdrant results for inspection ---
 import json as _json
-print("\n--- FULL ChromaDB RAW RESULTS ---")
+print("\n--- FULL QDRANT RAW RESULTS ---")
 print(_json.dumps(results, indent=2))
 print("--- END RAW RESULTS ---\n")
 

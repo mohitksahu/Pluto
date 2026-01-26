@@ -58,10 +58,12 @@ class Settings(BaseSettings):
     whisper_model_name: str = Field("base", env="WHISPER_MODEL_NAME")
 
     # =======================
-    # Vector Store
+    # Vector Store (Qdrant)
     # =======================
-    collection_name: str = Field("multimodal_documents", env="COLLECTION_NAME")
+    collection_name: str = Field("pluto-rag", env="COLLECTION_NAME")
     embedding_dimension: int = Field(512, env="EMBEDDING_DIMENSION")
+    qdrant_host: str = Field("localhost", env="QDRANT_HOST")
+    qdrant_port: int = Field(6333, env="QDRANT_PORT")
 
     # =======================
     # Retrieval
@@ -116,8 +118,8 @@ class Settings(BaseSettings):
         return self.data_dir / "vectorstore"
 
     @property
-    def chromadb_dir(self) -> Path:
-        return self.vectorstore_dir / "chromadb"
+    def qdrant_storage_dir(self) -> Path:
+        return self.vectorstore_dir / "qdrant_storage"
 
     @property
     def uploads_dir(self) -> Path:
@@ -142,7 +144,7 @@ class Settings(BaseSettings):
         directories = [
             self.models_dir,
             self.vectorstore_dir,
-            self.chromadb_dir,
+            self.qdrant_storage_dir,
             self.uploads_dir / "text",
             self.uploads_dir / "images",
             self.uploads_dir / "audio",

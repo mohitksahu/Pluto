@@ -30,6 +30,8 @@ def get_chunker(chunking_strategy: str, chunk_size: int = 235, overlap: int = 30
                 # Ensure required fields are present
                 chunk.setdefault('content', chunk.get('chunk', ''))
                 chunk.setdefault('modality', metadata.get('modality', 'text') if metadata else 'text')
+                # Set chunk_id to the generated UUID id
+                chunk['chunk_id'] = chunk['id']
             return raw_chunks
     if chunking_strategy == "character":
         return CharacterChunker()

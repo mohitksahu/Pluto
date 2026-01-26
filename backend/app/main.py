@@ -41,9 +41,9 @@ logger = logging.getLogger("app.main")
 
 def force_wipe_memory(db_path: str):
     """
-    Nuclear option: Deletes the ChromaDB folder entirely to prevent 
+    Nuclear option: Deletes the vector store folder entirely to prevent
     old documents from leaking into new queries and causing semantic drift.
-    
+
     This ensures every run starts with a completely empty memory.
     """
     if os.path.exists(db_path):
@@ -67,8 +67,8 @@ async def lifespan(app: FastAPI):
 
     # DISABLED: Auto-wipe on startup (use scripts/reset_vectorstore.py or cleanup_vectorstore.py instead)
     # This was causing data loss on every restart!
-    # CHROMA_PATH = str(settings.chromadb_dir)
-    # force_wipe_memory(CHROMA_PATH)
+    # QDRANT_PATH = str(settings.qdrant_storage_dir)
+    # force_wipe_memory(QDRANT_PATH)
 
     # Ensure all required directories exist
     settings.ensure_directories()
@@ -130,7 +130,7 @@ async def lifespan(app: FastAPI):
     table.add_row("Debug Mode", str(settings.debug))
     table.add_row("Hardware Acceleration", gpu_info['device'])
     table.add_row("C++ Engines", ", ".join(gpu_info['engines']))
-    table.add_row("ChromaDB Path", str(settings.chromadb_dir))
+    table.add_row("Qdrant Host", f"{settings.qdrant_host}:{settings.qdrant_port}")
     table.add_row("Models Path", str(settings.models_dir))
     table.add_row("Log Level", settings.log_level)
 
@@ -171,12 +171,13 @@ async def lifespan(app: FastAPI):
     # Load and log topic catalog for observability
     console.print("[yellow]📚 Loading knowledge base topic catalog...[/yellow]")
     try:
-        from app.storage.chromadb.client import ChromaDBClient
+        from app.storage.qdrant.client import QdrantClientWrapper
         from app.utils.topic_catalog_logger import log_topic_catalog
-        
-        chroma_client = ChromaDBClient()
-        current_topics = chroma_client.get_unique_topics()
-        
+
+        qdrant_client = QdrantClientWrapper()
+        # For now, we'll skip topic catalog loading until we implement the method
+        current_topics = []  # TODO: Implement get_unique_topics for Qdrant
+
         if current_topics:
             log_topic_catalog(current_topics)
             console.print(f"[green][OK] Knowledge base covers {len(current_topics)} topics: {', '.join(current_topics)}[/green]")
@@ -189,7 +190,7 @@ async def lifespan(app: FastAPI):
     # Fixed f-string syntax
     root_logger.info(f"Application version: {settings.app_version}")
     root_logger.info(f"Debug mode: {settings.debug}")
-    root_logger.info(f"ChromaDB path: {settings.chromadb_dir}")
+    root_logger.info(f"Qdrant host: {settings.qdrant_host}:{settings.qdrant_port}")
     root_logger.info(f"Models path: {settings.models_dir}")
 
     console.print("[green][OK] Application startup complete![/green]\n")

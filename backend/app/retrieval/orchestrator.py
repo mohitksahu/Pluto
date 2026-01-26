@@ -3,9 +3,7 @@ Retrieval orchestrator for multimodal search
 """
 import logging
 from typing import List, Dict, Any, Optional
-from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
-from app.storage.chromadb.client import ChromaDBClient
-from app.retrieval.strategies.multimodal_strategy import MultimodalRetrievalStrategy
+from app.storage.vector_store import VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +12,7 @@ class RetrievalOrchestrator:
     """Orchestrates multimodal retrieval across different strategies"""
 
     def __init__(self):
-        self.embedder = MultimodalEmbedder()
-        self.vector_store = ChromaDBClient()
-        self.strategy = MultimodalRetrievalStrategy()
+        self.vector_store = VectorStore()
 
     def retrieve(self, query: str, top_k: Optional[int] = None, allowed_sources: Optional[List[str]] = None) -> Dict[str, Any]:
         """Retrieve relevant documents for the query with optional source filtering"""
@@ -25,32 +21,32 @@ class RetrievalOrchestrator:
                 top_k = 10  # Default
 
             logger.info(f"Retrieving documents for query: {query[:50]}...")
-            if allowed_sources:
-                logger.info(f"[RETRIEVAL] Filtering by allowed sources: {allowed_sources}")
 
-            # Generate query embedding using CLIP (NON-NEGOTIABLE)
-            logger.info(f"[RETRIEVAL] Embedding query with CLIP text encoder")
-            query_embedding = self.embedder.encode_text([query])[0]
-            logger.info(f"[RETRIEVAL] Query vector shape: ({len(query_embedding)},)")
-
-            # FIX 1.1: Retrieve from vector store with source filtering
-            raw_results = self.vector_store.query_documents(
-                query_embedding, 
+            # Use VectorStore.query with skip_gate=True since gate_node already validated
+            # This prevents redundant topic extraction for each query variation
+            raw_results = self.vector_store.query(
+                query_text=query,
+                modality="text",
                 n_results=top_k,
-                allowed_sources=allowed_sources
+                skip_gate=True  # Gate already validated main query with LLM fallback
             )
 
-            # Apply multimodal retrieval strategy
-            processed_results = self.strategy.process_results(query, raw_results)
+            # Check if query was refused by topic-concept gate
+            if raw_results.get("status") == "refused":
+                return {
+                    "query": query,
+                    "results": [],
+                    "total_found": 0,
+                    "refused": True,
+                    "reason": raw_results.get("reason", "Query refused by topic-concept gate"),
+                    "query_topic": raw_results.get("query_topic"),
+                    "query_concepts": raw_results.get("query_concepts"),
+                    "knowledge_base_topics": raw_results.get("knowledge_base_topics", []),
+                    "knowledge_base_concepts": raw_results.get("knowledge_base_concepts", [])
+                }
 
-            # Format results
-            formatted_results = self._format_results(processed_results)
-
-            # HYBRID RETRIEVAL: Intelligent lexical fallback
-            # Only trigger for queries likely to benefit from lexical search
-            if len(formatted_results) == 0 and self._should_use_lexical_fallback(query):
-                logger.warning(f"Semantic retrieval returned 0 results, trying lexical fallback for query: {query}")
-                formatted_results = self._lexical_fallback(query, top_k)
+            # Query was allowed, format results
+            formatted_results = self._format_results(raw_results)
 
             logger.info(f"Retrieved {len(formatted_results)} documents")
 
@@ -58,7 +54,9 @@ class RetrievalOrchestrator:
                 "query": query,
                 "results": formatted_results,
                 "total_found": len(formatted_results),
-                "strategy_used": "hybrid" if len(formatted_results) > 0 else "multimodal"
+                "query_topic": raw_results.get("query_topic"),
+                "query_concepts": raw_results.get("query_concepts"),
+                "match_reason": raw_results.get("match_reason")
             }
 
         except Exception as e:
@@ -71,23 +69,36 @@ class RetrievalOrchestrator:
             }
 
     def _format_results(self, raw_results: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Format raw retrieval results"""
+        """Format raw retrieval results from VectorStore"""
         formatted = []
 
-        if not raw_results.get("documents"):
+        # Handle refusal case
+        if raw_results.get("status") == "refused":
             return formatted
 
-        documents = raw_results["documents"][0] if isinstance(raw_results["documents"], list) and raw_results["documents"] else raw_results["documents"]
-        metadatas = raw_results["metadatas"][0] if isinstance(raw_results["metadatas"], list) and raw_results["metadatas"] else raw_results["metadatas"]
-        distances = raw_results["distances"][0] if isinstance(raw_results["distances"], list) and raw_results["distances"] else raw_results["distances"]
-        ids = raw_results["ids"][0] if isinstance(raw_results["ids"], list) and raw_results["ids"] else raw_results["ids"]
+        # Handle success case
+        if raw_results.get("status") != "success":
+            logger.warning(f"Unexpected query status: {raw_results.get('status')}")
+            return formatted
 
-        for i, (doc, metadata, distance, doc_id) in enumerate(zip(documents, metadatas, distances, ids)):
+        # Extract data from new VectorStore format
+        ids = raw_results.get("ids", [])
+        distances = raw_results.get("distances", [])
+        metadatas = raw_results.get("metadatas", [])
+        documents = raw_results.get("documents", [])
+
+        # Ensure all lists have the same length
+        min_length = min(len(ids), len(distances), len(metadatas), len(documents))
+        if min_length == 0:
+            return formatted
+
+        for i in range(min_length):
+            metadata = metadatas[i] if i < len(metadatas) else {}
             formatted.append({
-                "id": doc_id,
-                "content": doc,
+                "id": ids[i] if i < len(ids) else f"unknown_{i}",
+                "content": documents[i] if i < len(documents) else "",
                 "metadata": metadata,
-                "score": 1.0 - distance,  # Convert distance to similarity score
+                "score": 1.0 - distances[i] if i < len(distances) else 0.0,  # Convert distance to similarity score
                 "rank": i + 1,
                 "source": metadata.get("source", "unknown"),
                 "modality": metadata.get("modality", "text")

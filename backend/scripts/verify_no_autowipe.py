@@ -11,11 +11,11 @@ with open(main_py_path, 'r', encoding='utf-8') as f:
     content = f.read()
 
 # Check if force_wipe_memory is being called (not commented out)
-if 'force_wipe_memory(CHROMA_PATH)' in content and not '# force_wipe_memory(CHROMA_PATH)' in content:
+if 'force_wipe_memory(QDRANT_PATH)' in content and not '# force_wipe_memory(QDRANT_PATH)' in content:
     print("[ERROR] Auto-wipe is STILL ACTIVE!")
-    print("The line 'force_wipe_memory(CHROMA_PATH)' is not commented out.")
+    print("The line 'force_wipe_memory(QDRANT_PATH)' is not commented out.")
     sys.exit(1)
-elif '# force_wipe_memory(CHROMA_PATH)' in content:
+elif '# force_wipe_memory(QDRANT_PATH)' in content:
     print("[OK] Auto-wipe is properly DISABLED (commented out)")
     print("\nNext steps:")
     print("1. STOP the backend server completely (Ctrl+C)")

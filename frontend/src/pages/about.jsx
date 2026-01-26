@@ -57,7 +57,7 @@ const About = () => {
           </div>
           <div className="arch-component">
             <h3>📊 Vector Storage</h3>
-            <p>High-performance vector databases (ChromaDB) for efficient similarity search and retrieval.</p>
+            <p>High-performance vector databases (Qdrant) for efficient similarity search and retrieval.</p>
           </div>
           <div className="arch-component">
             <h3>🔗 Knowledge Graph</h3>
@@ -130,7 +130,7 @@ const About = () => {
           </div>
           <div className="spec-item">
             <h4>Vector Database</h4>
-            <p>ChromaDB with HNSW indexing for sub-second retrieval</p>
+            <p>Qdrant with HNSW indexing for sub-second retrieval</p>
           </div>
           <div className="spec-item">
             <h4>Embedding Models</h4>

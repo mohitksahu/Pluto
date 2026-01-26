@@ -21,7 +21,25 @@ class RefusalNode:
             query = state.get('query', '')
             logger.info(f"Generating refusal for query: {query[:50]}...")
 
-            if state.get("is_out_of_scope") or not state.get("is_allowed", True):
+            # Check if gate node already provided a specific refusal explanation
+            if state.get('refusal_explanation'):
+                refusal_text = state['refusal_explanation']
+                logger.info(f"Using gate-provided refusal explanation: {refusal_text[:100]}...")
+            # Fallback: if state is missing refusal info but we know it's out of scope, re-query VectorStore
+            elif (state.get("is_out_of_scope") or not state.get("is_allowed", True)) and not state.get('refusal_explanation'):
+                try:
+                    from app.storage.vector_store import VectorStore
+                    vs = VectorStore()
+                    kb_summary = vs.get_knowledge_catalog()
+                    if not kb_summary.get('topics') and not kb_summary.get('concepts'):
+                        refusal_text = "No documents are uploaded yet. Please upload documents before asking questions."
+                    else:
+                        # Fall back to generic message
+                        refusal_text = f"I cannot answer the question: '{query}'.\n\nReason: No supporting evidence was found in the knowledge base.\nSuggestion: Please verify that relevant documents are uploaded."
+                except Exception as e:
+                    logger.error(f"Failed to re-query KB in refusal node: {e}")
+                    refusal_text = f"I cannot answer the question: '{query}'.\n\nReason: No supporting evidence was found in the knowledge base.\nSuggestion: Please verify that relevant documents are uploaded."
+            elif state.get("is_out_of_scope") or not state.get("is_allowed", True):
                 query_topic = state.get('query_topic', 'Unknown')
                 query_concepts = state.get('query_concepts', [])
                 kb_summary = state.get('knowledge_base_summary', {})

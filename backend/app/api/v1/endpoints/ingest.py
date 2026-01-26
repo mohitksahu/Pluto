@@ -86,11 +86,12 @@ async def ingest_file(
             
             # Update topic catalog after successful ingestion
             try:
-                from app.storage.chromadb.client import ChromaDBClient
+                from app.storage.qdrant.client import QdrantClientWrapper
                 from app.utils.topic_catalog_logger import log_topic_catalog
-                
-                chroma_client = ChromaDBClient()
-                current_topics = chroma_client.get_unique_topics()
+
+                qdrant_client = QdrantClientWrapper()
+                # TODO: Implement get_unique_topics for Qdrant
+                current_topics = []  # Placeholder
                 log_topic_catalog(current_topics)
                 logger.info(f"Topic catalog updated: {len(current_topics)} topics")
             except Exception as e:

@@ -6,6 +6,8 @@ __pycache__/
 # C extensions
 *.so
 
+data/
+
 # Distribution / packaging
 .Python
 build/
@@ -417,9 +419,8 @@ config/keys.json
 # LangSmith logs
 data/logs/langsmith/
 
-# ChromaDB data
-chroma/
-.chroma/
+# Qdrant data
+data/vectorstore/qdrant_storage/
 
 # Llama.cpp models
 models/llama/
@@ -610,8 +611,6 @@ docs/build/
 *.db
 *.sqlite
 *.sqlite3
-chroma/
-.chroma/
 .env.local
 .env.production
 .env.staging

@@ -55,24 +55,14 @@ async def get_vector_store_stats() -> Dict[str, Any]:
         
         # Get basic stats (total count, collection name, embedding dimension)
         basic_stats = vector_store.get_stats()
-        
-        # Get all documents to count by modality
-        all_docs = vector_store.chroma_client.get_documents()
-        
-        # Initialize modality counts
+
+        # For Qdrant, we can't easily get all documents with metadata like ChromaDB
+        # So we'll use the basic stats for now
         modality_counts = {
-            "text": 0,
+            "text": 0,  # TODO: Implement modality counting for Qdrant
             "image": 0,
             "audio": 0
         }
-        
-        # Count documents by modality
-        if all_docs and 'metadatas' in all_docs:
-            for metadata in all_docs['metadatas']:
-                modality = metadata.get('modality', 'unknown')
-                if modality in modality_counts:
-                    modality_counts[modality] += 1
-                # Silently ignore unknown modalities
         
         stats = {
             "total_documents": basic_stats.get('total_documents', 0),
@@ -95,65 +85,24 @@ async def get_vector_store_stats() -> Dict[str, Any]:
 async def cleanup_orphaned_documents() -> Dict[str, Any]:
     """
     Clean up orphaned documents whose source files no longer exist on disk.
-    
-    This is useful when files were manually deleted but their vectors remain in ChromaDB.
-    
+
+    This is useful when files were manually deleted but their vectors remain in the vector store.
+
     Returns:
         Number of orphaned documents deleted and list of cleaned files
     """
     try:
         vector_store = VectorStore()
-        
-        # Get all documents
-        all_docs = vector_store.chroma_client.get_documents()
-        
-        if not all_docs or 'metadatas' not in all_docs or 'ids' not in all_docs:
-            return {
-                "status": "success",
-                "message": "No documents found in vector store",
-                "deleted_count": 0,
-                "deleted_sources": []
-            }
-        
-        # Track orphaned documents
-        orphaned_ids = []
-        orphaned_sources = set()
-        checked_files = {}  # Cache file existence checks
-        
-        # Check each document's source file
-        for doc_id, metadata in zip(all_docs['ids'], all_docs['metadatas']):
-            source_file = metadata.get('source_file', '')
-            
-            if not source_file:
-                # No source file metadata - consider orphaned
-                orphaned_ids.append(doc_id)
-                orphaned_sources.add('<unknown>')
-                continue
-            
-            # Check if we've already verified this file
-            if source_file not in checked_files:
-                file_path = Path(source_file)
-                checked_files[source_file] = file_path.exists()
-            
-            # If file doesn't exist, mark as orphaned
-            if not checked_files[source_file]:
-                orphaned_ids.append(doc_id)
-                orphaned_sources.add(source_file)
-        
-        # Delete orphaned documents
-        deleted_count = 0
-        if orphaned_ids:
-            logger.info(f"🧹 Found {len(orphaned_ids)} orphaned documents from {len(orphaned_sources)} sources")
-            vector_store.chroma_client.delete_documents(ids=orphaned_ids)
-            deleted_count = len(orphaned_ids)
-            logger.info(f"✨ Cleaned up {deleted_count} orphaned documents")
-        
+
+        # For Qdrant, we need to implement this differently
+        # TODO: Implement orphaned document cleanup for Qdrant
+        logger.warning("Orphaned document cleanup not yet implemented for Qdrant")
+
         return {
-            "status": "success",
-            "message": f"Cleaned up {deleted_count} orphaned documents",
-            "deleted_count": deleted_count,
-            "deleted_sources": sorted(list(orphaned_sources)),
-            "total_checked": len(all_docs['ids'])
+            "status": "not_implemented",
+            "message": "Orphaned document cleanup is not yet implemented for Qdrant",
+            "deleted_count": 0,
+            "deleted_sources": []
         }
     
     except Exception as e:

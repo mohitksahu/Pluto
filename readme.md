@@ -66,7 +66,7 @@ The system automatically detects and configures GPU acceleration:
 │   Frontend      │    │   Backend       │    │   Data          │
 │   (React)       │◄──►│   (FastAPI)     │◄──►│   (Vector DB)   │
 │                 │    │                 │    │                 │
-│ • File Upload   │    │ • Ingestion     │    │ • ChromaDB      │
+│ • File Upload   │    │ • Ingestion     │    │ • Qdrant       │
 │ • Query Input   │    │ • Retrieval     │    │ • Embeddings    │
 │ • Evidence      │    │ • Reasoning     │    │ • Metadata      │
 │ • Responses     │    │ • LangGraph     │    │                 │
@@ -79,7 +79,7 @@ The system automatically detects and configures GPU acceleration:
    - Files uploaded via React frontend
    - Processed by modality-specific processors (PDF, Image OCR, Audio Whisper)
    - Embedded using CLIP for unified representation
-   - Stored in ChromaDB with metadata
+   - Stored in Qdrant with Named Vectors
 
 2. **Query Pipeline**:
    - Query submitted with modality preferences
@@ -161,7 +161,7 @@ React Application (Vite + Tailwind)
 - **CLIP (openai/clip-vit-base-patch32)**: Unified text-image embeddings
 - **Whisper**: Audio transcription
 - **Tesseract**: Image OCR
-- **ChromaDB**: Vector storage
+- **Qdrant**: Vector storage with Named Vectors
 - **LLaMA-3.1-8B-Instruct**: Evidence-grounded reasoning (Q4_K_M quantized)
 - **LangSmith**: Tracing and evaluation
 - **Twilio**: WhatsApp notifications
@@ -174,7 +174,7 @@ React Application (Vite + Tailwind)
 - **Vite**: Build tool and dev server
 
 ### Data
-- **ChromaDB**: Unified vector store for all modalities
+- **Qdrant**: Unified vector store for all modalities with Named Vectors
 - **File Storage**: Local file system with metadata indexing
 
 ## Key Design Decisions
@@ -276,7 +276,7 @@ Graceful fallback when modalities are unavailable or services fail.
 - 📋 FastAPI application structure
 - 📋 Ingestion processors for each modality
 - 📋 CLIP embedding integration
-- 📋 ChromaDB vector storage
+- 📋 Qdrant vector storage with Named Vectors
 - 📋 LangGraph adaptive retrieval
 - 📋 LLaMA reasoning engine
 - 📋 Conflict detection and refusal logic
@@ -328,7 +328,7 @@ Access at `http://localhost:5173`
 ### Backend Implementation
 - Implement FastAPI endpoints
 - Integrate CLIP, Whisper, Tesseract
-- Set up ChromaDB and LLaMA
+- Set up Qdrant and LLaMA
 - Build LangGraph workflows
 - Add monitoring and tracing
 
@@ -401,7 +401,7 @@ This Multimodal RAG system provides a foundation for robust, evidence-grounded A
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                            Data Storage Layer                              │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐            │
-│  │   ChromaDB      │  │   File Store    │  │   Metadata      │            │
+│  │   Qdrant       │  │   File Store    │  │   Metadata      │            │
 │  │   Vector DB     │  │                 │  │   Store         │            │
 │  │                 │  │                 │  │                 │            │
 │  │ • CLIP          │  │ • Original      │  │ • Processing    │            │

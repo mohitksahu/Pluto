@@ -8,7 +8,7 @@ class GraphState(TypedDict, total=False):
     is_allowed: bool                 # Gate decision: True if query matches knowledge base topics/concepts
     knowledge_base_summary: Dict     # Summary of available topics and concepts in the knowledge base
     expanded_queries: List[str]      # Queries from Multi-Query Generator
-    retrieved_documents: List[Dict]  # Aggregated results from Chroma (typed for citation mapping)
+    retrieved_documents: List[Dict]  # Aggregated results from Qdrant (typed for citation mapping)
     final_response: str              # Final answer from Llama 3.1 (plain text)
     confidence_score: float          # Score from confidence_scorer.py
     is_hallucination: bool           # Result from hallucination/detector.py
