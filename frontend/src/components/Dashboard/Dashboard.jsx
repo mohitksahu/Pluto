@@ -175,53 +175,70 @@ export default function Dashboard() {
         content = response.response || 'No response received';
       }
 
-      // Create AI message
+      // FIX: Properly extract citations from sources (which are now objects)
+      const sourcesArray = response.sources || [];
+      const citations = sourcesArray.map(source => {
+        if (typeof source === 'string') return source;
+        return source.file || source.file_name || source.filename || 'Unknown';
+      });
+
+      // Create AI message with typing effect flag
       const aiMessage = {
         id: Date.now() + 1,
         type: 'ai',
         content: content,
         timestamp: new Date(),
-        citations: (response.sources || []).map(source => 
-          typeof source === 'string' ? source : (source.file_name || source.filename || 'Unknown')
-        ),
-        processingTime: processingTime
+        citations: citations,
+        processingTime: processingTime,
+        isTyping: true  // Flag for typing animation
       };
       
       // First, update messages to show the AI response
       setMessages(prev => prev.filter(msg => !msg.isLoading).concat(aiMessage));
+
+      // After typing animation completes, update the message
+      const typingDuration = Math.min(content.length * 15, 3000); // Max 3 seconds
+      setTimeout(() => {
+        setMessages(prev => prev.map(msg => 
+          msg.id === aiMessage.id ? { ...msg, isTyping: false } : msg
+        ));
+      }, typingDuration);
       
       // Wait a brief moment before showing evidence (better UX)
       setTimeout(() => {
-        // FIX 1.4: Update evidence with per-source confidence (deduplicated at source level)
-        // Backend sends 'sources' array (unique filenames) and 'confidence_per_source' object
-        const sourcesArray = response.sources || [];
-        const confidencePerSource = response.confidence_per_source || {};
-        
-        // FIX 1.4: Render sources ONCE per file (not per chunk)
-        const evidenceCards = sourcesArray.map((filename, index) => {
-          // Use per-source confidence from backend (convert 0-1 to 0-100)
-          const confidenceRaw = confidencePerSource[filename] ?? response.confidence_score ?? 0;
-          const confidencePercent = Math.round(confidenceRaw * 100);
+        // Build evidence cards from sources (which are objects)
+        const evidenceCards = sourcesArray.map((source, index) => {
+          // Handle both string and object sources
+          const filename = typeof source === 'string' 
+            ? source 
+            : (source.file || source.file_name || source.filename || 'Unknown');
+          const score = typeof source === 'object' ? (source.score || 0) : 0;
+          const modality = typeof source === 'object' ? (source.modality || 'text') : 'text';
+          const page = typeof source === 'object' ? source.page : null;
+          
+          // Convert score (0-1) to percentage
+          const confidencePercent = Math.round(score * 100);
           
           return {
             id: index,
             filename: filename,
             timestamp: 'Just now',
             confidence: confidencePercent,
-            excerpt: '',  // No chunk-level data in frontend
-            modality: 'text',  // Infer from extension if needed
-            fileType: 'text'
+            excerpt: page ? `Page ${page}` : '',
+            modality: modality,
+            fileType: modality
           };
         });
 
-        // Use global confidence from stable response contract (convert 0-1 to 0-100)
-        const globalConfidence = Math.round((response.confidence_score ?? response.confidence ?? 0) * 100);
+        // Use global confidence from response (convert 0-1 to 0-100 if needed)
+        const rawConfidence = response.confidence_score ?? response.confidence ?? 0;
+        const globalConfidence = rawConfidence > 1 ? rawConfidence : Math.round(rawConfidence * 100);
 
         setEvidenceData({
           confidence: globalConfidence,
           sources: sourcesArray.length,
           cards: evidenceCards,
-          conflictsDetected: response.conflicts_detected || false,
+          conflictsDetected: response.has_conflicts || response.conflicts_detected || false,
           conflicts: response.conflicts || []
         });
         
@@ -311,7 +328,7 @@ export default function Dashboard() {
           timestamp: 'Just uploaded',
           type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'doc',
           status: 'completed',
-          chunks: result.stored_chunks || 0,
+          chunks: result.chunks || result.indexed || 0,  // Fixed: use 'chunks' not 'stored_chunks'
           modality: result.modality || 'text'
         };
         setSources(prev => [newSource, ...prev]);
@@ -344,7 +361,7 @@ export default function Dashboard() {
             timestamp: 'Just uploaded',
             type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'doc',
             status: 'completed',
-            chunks: result?.stored_chunks || 0,
+            chunks: result?.chunks || result?.indexed || 0,  // Fixed: use 'chunks' not 'stored_chunks'
             modality: result?.modality || 'text'
           };
           setSources(prev => [newSource, ...prev]);

@@ -206,16 +206,16 @@ class VectorStore:
             
             query_filter = qmodels.Filter(must=must_conditions) if must_conditions else None
             
-            # Search
-            results = self.qdrant_client.search(
+            # Use query_points for qdrant-client >= 1.7.0
+            results = self.qdrant_client.query_points(
                 collection_name=self.collection_name,
-                query_vector=(vector_name, query_embedding),
+                query=query_embedding,
+                using=vector_name,
                 query_filter=query_filter,
                 limit=n_results,
                 score_threshold=score_threshold or settings.similarity_threshold,
                 with_payload=True,
-                with_vectors=False
-            )
+            ).points
             
             # Format results
             ids = []

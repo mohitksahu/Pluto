@@ -8,10 +8,104 @@ import {
   DialogClose,
 } from '../common/Dialog';
 
+// Typing effect component
+function TypewriterText({ text, isTyping, onComplete }) {
+  const [displayedText, setDisplayedText] = useState('');
+  const [currentIndex, setCurrentIndex] = useState(0);
+  
+  useEffect(() => {
+    if (!isTyping) {
+      setDisplayedText(text);
+      return;
+    }
+    
+    setDisplayedText('');
+    setCurrentIndex(0);
+  }, [text, isTyping]);
+  
+  useEffect(() => {
+    if (!isTyping || currentIndex >= text.length) {
+      if (currentIndex >= text.length && onComplete) {
+        onComplete();
+      }
+      return;
+    }
+    
+    // Variable speed - faster for spaces and punctuation
+    const char = text[currentIndex];
+    const delay = char === ' ' ? 5 : char === '.' || char === ',' ? 30 : 10;
+    
+    const timer = setTimeout(() => {
+      setDisplayedText(prev => prev + char);
+      setCurrentIndex(prev => prev + 1);
+    }, delay);
+    
+    return () => clearTimeout(timer);
+  }, [currentIndex, text, isTyping, onComplete]);
+  
+  return <>{displayedText}{isTyping && currentIndex < text.length && <span className="animate-pulse">▊</span>}</>;
+}
+
+// Render markdown-like content
+function RenderContent({ content, isTyping }) {
+  const lines = (content || '').split('\n');
+  
+  return (
+    <div className="text-[var(--text-color,#e5e7eb)] text-sm leading-relaxed space-y-2">
+      {lines.map((line, idx) => {
+        // Handle bullet points
+        if (line.startsWith('•') || line.startsWith('-')) {
+          const bulletContent = line.startsWith('•') ? line.substring(1).trim() : line.substring(1).trim();
+          return (
+            <div key={idx} className="flex items-start gap-2 ml-2">
+              <span className="text-pluto-purple mt-0.5">•</span>
+              <span>{bulletContent}</span>
+            </div>
+          );
+        }
+        // Handle headers (markdown style)
+        if (line.startsWith('**') && line.endsWith('**')) {
+          return (
+            <p key={idx} className="font-semibold text-white">
+              {line.slice(2, -2)}
+            </p>
+          );
+        }
+        // Handle bold text inline
+        if (line.includes('**')) {
+          const parts = line.split(/(\*\*[^*]+\*\*)/g);
+          return (
+            <p key={idx}>
+              {parts.map((part, i) => {
+                if (part.startsWith('**') && part.endsWith('**')) {
+                  return <strong key={i} className="font-semibold text-white">{part.slice(2, -2)}</strong>;
+                }
+                return <span key={i}>{part}</span>;
+              })}
+            </p>
+          );
+        }
+        // Handle source citations (lines starting with "Sources:")
+        if (line.startsWith('**Sources:**') || line.startsWith('Sources:')) {
+          return (
+            <p key={idx} className="font-semibold text-pluto-purple mt-4 pt-3 border-t border-[var(--card-border,#1f1f2e)]">
+              📚 Sources
+            </p>
+          );
+        }
+        // Regular line
+        return line ? <p key={idx}>{line}</p> : <br key={idx} />;
+      })}
+      {isTyping && <span className="animate-pulse text-pluto-purple">▊</span>}
+    </div>
+  );
+}
+
 export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, rightPanelOpen, isLoading, pageName, onPageNameChange, isMobile }) {
   const [inputValue, setInputValue] = useState('');
   const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
   const [tempTitle, setTempTitle] = useState(pageName);
+  const [typingComplete, setTypingComplete] = useState({});
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -33,7 +127,6 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
 
   const handleRenameSubmit = () => {
     const newName = tempTitle.trim();
-    // Only allow storing with new names (not "Untitled Planet")
     if (newName && newName !== 'Untitled Planet') {
       onPageNameChange(newName);
       setIsRenameDialogOpen(false);
@@ -86,7 +179,6 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
               {/* Tooltip */}
               <div className="absolute top-1/2 left-full transform -translate-y-1/2 ml-2 px-2 py-1 bg-[var(--card-bg,#14141f)] text-[var(--text-color)] text-xs rounded-md border border-[var(--card-border,#1f1f2e)] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10">
                 Rename
-                <div className="absolute top-1/2 right-full transform translate-y-1/2 mr-1 border-t-4 border-b-4 border-l-4 border-transparent border-l-[var(--card-bg,#14141f)]"></div>
               </div>
             </button>
           </div>
@@ -104,7 +196,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto mb-4">
         {messages.length === 0 && !isLoading ? (
-          /* Empty State - Minimal Placeholder */
+          /* Empty State */
           <div className="h-full flex items-center justify-center">
             <p className="text-[var(--secondary-text,#9ca3af)] text-sm">
               Ask a question to begin…
@@ -132,41 +224,32 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                     </div>
                   </div>
                 ) : (
-                  /* AI Response */
+                  /* AI Response with Typing Effect */
                   <div className="max-w-3xl">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 rounded-full bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] flex items-center justify-center flex-shrink-0">
-                        <svg className="w-4 h-4 text-pluto-purple" fill="currentColor" viewBox="0 0 20 20">
+                        <svg className={`w-4 h-4 text-pluto-purple ${message.isTyping ? 'animate-pulse' : ''}`} fill="currentColor" viewBox="0 0 20 20">
                           <path d="M10 3.5a1.5 1.5 0 013 0V4a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-.5a1.5 1.5 0 000 3h.5a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-.5a1.5 1.5 0 00-3 0v.5a1 1 0 01-1 1H6a1 1 0 01-1-1v-3a1 1 0 00-1-1h-.5a1.5 1.5 0 010-3H4a1 1 0 001-1V6a1 1 0 011-1h3a1 1 0 001-1v-.5z" />
                         </svg>
                       </div>
                       <div className="flex-1">
-                        <div className="bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-[var(--card-border,#1f1f2e)]">
-                          {/* Response Content */}
-                          <div className="text-[var(--text-color,#e5e7eb)] text-sm leading-relaxed space-y-2">
-                            {(message.content || '').split('\n').map((line, idx) => {
-                              if (line.startsWith('•')) {
-                                return (
-                                  <div key={idx} className="flex items-start gap-2 ml-2">
-                                    <span className="text-pluto-purple mt-1.5">•</span>
-                                    <span>{line.substring(2)}</span>
-                                  </div>
-                                );
-                              }
-                              return line ? <p key={idx}>{line}</p> : <br key={idx} />;
-                            })}
-                          </div>
+                        <div className={`bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-[var(--card-border,#1f1f2e)] ${message.isTyping ? 'border-pluto-purple/30' : ''} transition-all duration-300`}>
+                          {/* Response Content with Typing Effect */}
+                          <RenderContent 
+                            content={message.content} 
+                            isTyping={message.isTyping}
+                          />
 
-                          {/* Processing Time */}
-                          {message.processingTime && (
-                            <div className="mt-3 text-xs text-[var(--secondary-text,#9ca3af)] italic">
+                          {/* Processing Time - Show after typing */}
+                          {!message.isTyping && message.processingTime && (
+                            <div className="mt-3 text-xs text-[var(--secondary-text,#9ca3af)] italic animate-fadeIn">
                               ⚡ Processed in {message.processingTime}s
                             </div>
                           )}
 
-                          {/* Source Citations */}
-                          {message.citations && message.citations.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-[var(--card-border,#1f1f2e)]">
+                          {/* Source Citations - Show after typing */}
+                          {!message.isTyping && message.citations && message.citations.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-[var(--card-border,#1f1f2e)] animate-fadeIn">
                               {message.citations.map((citation, idx) => (
                                 <button
                                   key={idx}
@@ -194,16 +277,19 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                 <div className="max-w-3xl">
                   <div className="flex items-start gap-3">
                     <div className="w-8 h-8 rounded-full bg-[var(--card-bg,#14141f)] border border-[var(--card-border,#1f1f2e)] flex items-center justify-center flex-shrink-0">
-                      <svg className="w-4 h-4 text-pluto-purple" fill="currentColor" viewBox="0 0 20 20">
+                      <svg className="w-4 h-4 text-pluto-purple animate-pulse" fill="currentColor" viewBox="0 0 20 20">
                         <path d="M10 3.5a1.5 1.5 0 013 0V4a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-.5a1.5 1.5 0 000 3h.5a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-.5a1.5 1.5 0 00-3 0v.5a1 1 0 01-1 1H6a1 1 0 01-1-1v-3a1 1 0 00-1-1h-.5a1.5 1.5 0 010-3H4a1 1 0 001-1V6a1 1 0 011-1h3a1 1 0 001-1v-.5z" />
                       </svg>
                     </div>
                     <div className="flex-1">
-                      <div className="bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-[var(--card-border,#1f1f2e)]">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow"></div>
-                          <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow" style={{ animationDelay: '0.2s' }}></div>
-                          <div className="w-2 h-2 bg-pluto-purple rounded-full animate-pulse-slow" style={{ animationDelay: '0.4s' }}></div>
+                      <div className="bg-[var(--card-bg,#14141f)]/50 backdrop-blur-glass rounded-2xl px-5 py-4 border border-pluto-purple/30">
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1">
+                            <div className="w-2 h-2 bg-pluto-purple rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                            <div className="w-2 h-2 bg-pluto-purple rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                            <div className="w-2 h-2 bg-pluto-purple rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                          </div>
+                          <span className="text-sm text-[var(--secondary-text,#9ca3af)]">Thinking...</span>
                         </div>
                       </div>
                     </div>
@@ -230,7 +316,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
             />
             <button
               type="submit"
-              disabled={!inputValue.trim()}
+              disabled={!inputValue.trim() || isLoading}
               className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl bg-pluto-purple hover:bg-pluto-purple-dark disabled:opacity-50 disabled:cursor-not-allowed text-white transition-all duration-200"
               aria-label="Send message"
             >
@@ -248,7 +334,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
           <DialogHeader>
             <DialogTitle>Rename Page</DialogTitle>
             <DialogDescription>
-              Enter a new name for this page. Names must be different from "Untitled Planet" to be saved.
+              Enter a new name for this page.
             </DialogDescription>
           </DialogHeader>
           <div className="px-8 pb-8">
@@ -263,11 +349,8 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                   value={tempTitle}
                   onChange={(e) => setTempTitle(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handleRenameSubmit();
-                    } else if (e.key === 'Escape') {
-                      handleRenameCancel();
-                    }
+                    if (e.key === 'Enter') handleRenameSubmit();
+                    else if (e.key === 'Escape') handleRenameCancel();
                   }}
                   className="w-full h-11 rounded-lg border border-[var(--card-border,#1f1f2e)] bg-[var(--card-bg,#14141f)] px-4 text-base text-[var(--text-color)] outline-none focus:ring-2 focus:ring-pluto-purple/50 focus:border-pluto-purple transition-colors"
                   placeholder="Enter page name"
@@ -275,10 +358,7 @@ export default function CenterPanel({ messages, onSendMessage, leftPanelOpen, ri
                 />
               </div>
               <div className="flex justify-end gap-3">
-                <button
-                  onClick={handleRenameCancel}
-                  className="px-4 py-2.5 text-sm font-medium text-[var(--text-color)] bg-transparent border border-[var(--card-border,#1f1f2e)] rounded-lg hover:bg-[var(--card-border,#1f1f2e)]/50 transition-colors"
-                >
+                <button onClick={handleRenameCancel} className="px-4 py-2.5 text-sm font-medium text-[var(--text-color)] bg-transparent border border-[var(--card-border,#1f1f2e)] rounded-lg hover:bg-[var(--card-border,#1f1f2e)]/50 transition-colors">
                   Cancel
                 </button>
                 <button
