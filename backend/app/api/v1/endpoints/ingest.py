@@ -1,284 +1,280 @@
 """
-Ingestion API endpoints
+Ingestion API Endpoints - Fixed parameter handling
 """
-import logging
+import os
+import shutil
+import uuid
 from pathlib import Path
-from typing import List, Dict, Any
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks, Header
-from fastapi.responses import JSONResponse
+from typing import Optional, List
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks
+from pydantic import BaseModel
 
+from app.config import settings
+from app.core.logging_config import get_safe_logger
 from app.ingestion.orchestrator import IngestionOrchestrator
 from app.ingestion.validators.file_validator import FileValidator
-from app.ingestion.metadata.extractor import MetadataExtractor
-from app.config import settings
 
-logger = logging.getLogger(__name__)
-
+logger = get_safe_logger(__name__)
 router = APIRouter()
+
+# Initialize components
+file_validator = FileValidator()
 ingestion_orchestrator = IngestionOrchestrator()
-metadata_extractor = MetadataExtractor()
 
 
-@router.post("/file", response_model=Dict[str, Any])
+class IngestionResponse(BaseModel):
+    status: str
+    message: str
+    file_name: str
+    session_id: str
+    chunks: int = 0
+    indexed: int = 0
+    topic: Optional[str] = None
+    concepts: Optional[List[str]] = None
+
+
+class IngestionStatusResponse(BaseModel):
+    status: str
+    message: str
+    progress: float = 0.0
+
+
+# Track background task status
+_ingestion_status = {}
+
+
+@router.post("/file", response_model=IngestionResponse)
 async def ingest_file(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    session_id: str = Header("default", alias="X-Session-ID"),  # ADD THIS LINE
-    chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
-    chunk_size: int = Form(235, description="Size of each chunk (default 235 for CLIP limit)"),
-    chunk_overlap: int = Form(30, description="Overlap between chunks (default 30 chars)")
-) -> Dict[str, Any]:
+    session_id: str = Form(...),
+    chunking_strategy: Optional[str] = Form("semantic"),
+    chunk_size: Optional[int] = Form(None),
+    chunk_overlap: Optional[int] = Form(None),
+):
     """
-    Ingest a single file for processing
-
-    - **file**: File to ingest (PDF, image, audio, or text)
-    - **chunking_strategy**: How to split the content into chunks
-    - **chunk_size**: Maximum size of each chunk (default 235 for CLIP)
-    - **chunk_overlap**: Overlap between consecutive chunks (default 30)
+    Ingest a single file into the knowledge base
+    
+    Args:
+        file: The file to upload
+        session_id: Session identifier for organizing documents
+        chunking_strategy: Strategy for chunking ('semantic', 'fixed', 'sentence')
+        chunk_size: Optional custom chunk size
+        chunk_overlap: Optional custom overlap
     """
+    logger.info(f"Ingesting file: {file.filename}")
+    
+    # Validate file
+    is_valid, error_message = file_validator.validate_upload(file)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=error_message)
+    
+    # Save uploaded file
+    upload_dir = settings.upload_dir
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Generate unique filename to avoid conflicts
+    file_ext = Path(file.filename).suffix
+    unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
+    file_path = upload_dir / unique_filename
+    
     try:
-        logger.info(f"Ingesting file: {file.filename}")
-
-        # Save uploaded file temporarily
-        temp_path = settings.uploads_dir / file.filename
-        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-
-        with open(temp_path, "wb") as buffer:
-            content = await file.read()
-            buffer.write(content)
-
-        # Validate file
-        validator = FileValidator()
-        if not validator.validate(temp_path):
-            # Clean up temp file
-            temp_path.unlink(missing_ok=True)
-            raise HTTPException(
-                status_code=400,
-                detail=f"File validation failed: {validator.errors}"
-            )
-
-        # Process file and store in vector database using orchestrator
-        result = ingestion_orchestrator.ingest_and_store(
-            temp_path,
-            session_id=session_id,  # ADD THIS LINE
-            chunking_strategy=chunking_strategy,
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap
-        )
-
-        # Add filename field for frontend compatibility
-        result['filename'] = file.filename
+        # Save file
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
         
-        # Add metadata
-        file_metadata = metadata_extractor.extract_file_metadata(temp_path)
-        # Ensure we pass a dictionary to the metadata extractor
-        if isinstance(result, list):
-            processing_metadata = metadata_extractor.extract_processing_metadata({"data": result})
-        else:
-            processing_metadata = metadata_extractor.extract_processing_metadata(result)
-        combined_metadata = metadata_extractor.combine_metadata(file_metadata, processing_metadata)
-
-        result['metadata'] = combined_metadata
-
-        # Schedule cleanup of temp file
-        background_tasks.add_task(temp_path.unlink, missing_ok=True)
-
-        if result.get('status') == 'success':
-            logger.info(f"Successfully ingested {file.filename}: {result.get('stored_chunks', 0)} chunks stored in vector DB")
-            
-            # Update topic catalog after successful ingestion
-            try:
-                from app.storage.qdrant.client import QdrantClientWrapper
-                from app.utils.topic_catalog_logger import log_topic_catalog
-
-                qdrant_client = QdrantClientWrapper()
-                # TODO: Implement get_unique_topics for Qdrant
-                current_topics = []  # Placeholder
-                log_topic_catalog(current_topics)
-                logger.info(f"Topic catalog updated: {len(current_topics)} topics")
-            except Exception as e:
-                logger.warning(f"Failed to update topic catalog: {e}")
-            
-            return result
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Processing failed: {result.get('error', 'Unknown error')}"
-            )
-
-    except HTTPException:
-        raise
+        logger.info(f"[OK] File saved to: {file_path}")
+        
+        # Build metadata
+        metadata = {
+            "original_filename": file.filename,
+            "chunking_strategy": chunking_strategy,
+        }
+        
+        if chunk_size:
+            metadata["chunk_size"] = chunk_size
+        if chunk_overlap:
+            metadata["chunk_overlap"] = chunk_overlap
+        
+        # Run ingestion
+        result = ingestion_orchestrator.ingest_and_store(
+            file_path=str(file_path),
+            session_id=session_id,
+            metadata=metadata
+        )
+        
+        return IngestionResponse(
+            status=result.get("status", "success"),
+            message=result.get("message", f"Processed {file.filename}"),
+            file_name=file.filename,
+            session_id=session_id,
+            chunks=result.get("chunks", 0),
+            indexed=result.get("indexed", 0),
+            topic=result.get("topic"),
+            concepts=result.get("concepts")
+        )
+        
     except Exception as e:
         logger.error(f"Failed to ingest file {file.filename}: {e}")
-        raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+        # Clean up on failure
+        if file_path.exists():
+            file_path.unlink()
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/batch", response_model=List[Dict[str, Any]])
-async def ingest_batch(
+@router.post("/file/async", response_model=IngestionStatusResponse)
+async def ingest_file_async(
     background_tasks: BackgroundTasks,
-    files: List[UploadFile] = File(...),
-    chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
-    chunk_size: int = Form(235, description="Size of each chunk (default 235 for CLIP limit)"),
-    chunk_overlap: int = Form(30, description="Overlap between chunks (default 30 chars)")
-) -> List[Dict[str, Any]]:
+    file: UploadFile = File(...),
+    session_id: str = Form(...),
+    chunking_strategy: Optional[str] = Form("semantic"),
+):
     """
-    Ingest multiple files for batch processing
-
-    - **files**: List of files to ingest
-    - **chunking_strategy**: How to split the content into chunks
-    - **chunk_size**: Maximum size of each chunk
-    - **chunk_overlap**: Overlap between consecutive chunks
+    Ingest a file asynchronously (for large files)
+    Returns immediately and processes in background
     """
+    logger.info(f"[ASYNC] Queuing file for ingestion: {file.filename}")
+    
+    # Validate file
+    is_valid, error_message = file_validator.validate_upload(file)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=error_message)
+    
+    # Save uploaded file
+    upload_dir = settings.upload_dir
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    
+    file_ext = Path(file.filename).suffix
+    unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
+    file_path = upload_dir / unique_filename
+    
+    # Generate task ID
+    task_id = str(uuid.uuid4())
+    
     try:
-        logger.info(f"Ingesting batch of {len(files)} files")
-
-        if len(files) == 0:
-            raise HTTPException(status_code=400, detail="No files provided")
-
-        # Validate batch
-        batch_validator = BatchValidator()
-        if not batch_validator.validate([]):  # We'll validate individual files below
-            raise HTTPException(
-                status_code=400,
-                detail=f"Batch validation failed: {batch_validator.errors}"
-            )
-
-        # Save uploaded files temporarily
-        temp_paths = []
-        for file in files:
-            temp_path = settings.uploads_dir / file.filename
-            settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-
-            with open(temp_path, "wb") as buffer:
-                content = await file.read()
-                buffer.write(content)
-
-            temp_paths.append(temp_path)
-
-        # Validate individual files
-        file_validator = FileValidator()
-        valid_paths = []
-        invalid_files = []
-
-        for temp_path in temp_paths:
-            if file_validator.validate(temp_path):
-                valid_paths.append(temp_path)
-            else:
-                invalid_files.append({
-                    'file_name': temp_path.name,
-                    'errors': file_validator.errors
-                })
-
-        if not valid_paths:
-            # Clean up temp files
-            for temp_path in temp_paths:
-                temp_path.unlink(missing_ok=True)
-            raise HTTPException(
-                status_code=400,
-                detail=f"No valid files to process. Invalid files: {invalid_files}"
-            )
-
-        # Process batch using orchestrator
-        results = ingestion_orchestrator.ingest_batch(
-            valid_paths,
-            chunking_strategy=chunking_strategy,
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap
+        # Save file
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        # Initialize status
+        _ingestion_status[task_id] = {
+            "status": "queued",
+            "progress": 0.0,
+            "message": "File queued for processing"
+        }
+        
+        # Add to background tasks
+        background_tasks.add_task(
+            _process_file_background,
+            task_id=task_id,
+            file_path=str(file_path),
+            session_id=session_id,
+            metadata={"chunking_strategy": chunking_strategy}
         )
-
-        # Add metadata to each result
-        for result in results:
-            if result.get('status') == 'success':
-                file_path = Path(result['file_path'])
-                # Add filename field for frontend compatibility
-                result['filename'] = file_path.name
-                
-                file_metadata = metadata_extractor.extract_file_metadata(file_path)
-                # Ensure we pass a dictionary to the metadata extractor
-                if isinstance(result, list):
-                    processing_metadata = metadata_extractor.extract_processing_metadata({"data": result})
-                else:
-                    processing_metadata = metadata_extractor.extract_processing_metadata(result)
-                combined_metadata = metadata_extractor.combine_metadata(file_metadata, processing_metadata)
-                result['metadata'] = combined_metadata
-
-        # Schedule cleanup of temp files
-        for temp_path in temp_paths:
-            background_tasks.add_task(temp_path.unlink, missing_ok=True)
-
-        successful = sum(1 for r in results if r.get('status') == 'success')
-        logger.info(f"Batch ingestion completed: {successful}/{len(results)} files successful")
-
-        return results
-
-    except HTTPException:
-        raise
+        
+        return IngestionStatusResponse(
+            status="queued",
+            message=f"File {file.filename} queued. Task ID: {task_id}",
+            progress=0.0
+        )
+        
     except Exception as e:
-        logger.error(f"Failed to ingest batch: {e}")
-        raise HTTPException(status_code=500, detail=f"Batch ingestion failed: {str(e)}")
+        logger.error(f"Failed to queue file {file.filename}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/validate", response_model=Dict[str, Any])
-async def validate_files(
-    files: List[UploadFile] = File(...)
-) -> Dict[str, Any]:
-    """
-    Validate files without processing them
-
-    - **files**: List of files to validate
-    """
+async def _process_file_background(
+    task_id: str,
+    file_path: str,
+    session_id: str,
+    metadata: dict
+):
+    """Background task for file processing"""
     try:
-        logger.info(f"Validating {len(files)} files")
-
-        # Save uploaded files temporarily
-        temp_paths = []
-        for file in files:
-            temp_path = settings.uploads_dir / f"validate_{file.filename}"
-            settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-
-            with open(temp_path, "wb") as buffer:
-                content = await file.read()
-                buffer.write(content)
-
-            temp_paths.append(temp_path)
-
-        # Validate files
-        validation_results = ingestion_service.validate_files(temp_paths)
-
-        # Get detailed summaries
-        summaries = []
-        for temp_path in temp_paths:
-            summary = ingestion_service.get_file_summary(temp_path)
-            summaries.append(summary)
-
-        # Clean up temp files
-        for temp_path in temp_paths:
-            temp_path.unlink(missing_ok=True)
-
-        result = {
-            'validation': validation_results,
-            'summaries': summaries,
-            'total_files': len(files)
+        _ingestion_status[task_id] = {
+            "status": "processing",
+            "progress": 0.1,
+            "message": "Starting processing..."
+        }
+        
+        result = ingestion_orchestrator.ingest_and_store(
+            file_path=file_path,
+            session_id=session_id,
+            metadata=metadata
+        )
+        
+        _ingestion_status[task_id] = {
+            "status": "completed",
+            "progress": 1.0,
+            "message": f"Completed: {result.get('chunks', 0)} chunks indexed"
+        }
+        
+    except Exception as e:
+        logger.error(f"Background ingestion failed: {e}")
+        _ingestion_status[task_id] = {
+            "status": "failed",
+            "progress": 0.0,
+            "message": str(e)
         }
 
-        logger.info(f"Validation completed: {validation_results['total_valid']}/{len(files)} files valid")
-        return result
 
-    except Exception as e:
-        logger.error(f"Failed to validate files: {e}")
-        raise HTTPException(status_code=500, detail=f"Validation failed: {str(e)}")
+@router.get("/status/{task_id}", response_model=IngestionStatusResponse)
+async def get_ingestion_status(task_id: str):
+    """Get status of async ingestion task"""
+    if task_id not in _ingestion_status:
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    status = _ingestion_status[task_id]
+    return IngestionStatusResponse(
+        status=status["status"],
+        message=status["message"],
+        progress=status["progress"]
+    )
 
 
-@router.get("/supported-formats", response_model=Dict[str, List[str]])
-async def get_supported_formats() -> Dict[str, List[str]]:
-    """
-    Get list of supported file formats for ingestion
-    """
+@router.post("/batch")
+async def ingest_batch(
+    files: List[UploadFile] = File(...),
+    session_id: str = Form(...),
+):
+    """Ingest multiple files"""
+    results = []
+    
+    for file in files:
+        try:
+            # Process each file
+            response = await ingest_file(
+                file=file,
+                session_id=session_id,
+                chunking_strategy="semantic"
+            )
+            results.append({
+                "file": file.filename,
+                "status": "success",
+                "chunks": response.chunks
+            })
+        except Exception as e:
+            results.append({
+                "file": file.filename,
+                "status": "failed",
+                "error": str(e)
+            })
+    
     return {
-        "supported_formats": [
-            "pdf", "txt", "md", "csv", "json", "xml", "html",
-            "jpg", "jpeg", "png", "bmp", "tiff", "tif",
-            "mp3", "wav", "flac", "m4a", "aac", "ogg"
-        ],
-        "chunking_strategies": ["character", "sentence", "page"]
+        "status": "completed",
+        "results": results,
+        "total": len(files),
+        "successful": sum(1 for r in results if r["status"] == "success")
     }
+
+
+@router.delete("/session/{session_id}")
+async def delete_session_documents(session_id: str):
+    """Delete all documents for a session"""
+    try:
+        from app.storage.vector_store import VectorStore
+        store = VectorStore()
+        result = store.delete_by_session(session_id)
+        return result
+    except Exception as e:
+        logger.error(f"Failed to delete session {session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

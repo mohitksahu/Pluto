@@ -1,210 +1,181 @@
-from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
-from app.ingestion.chunking.text_chunker import micro_chunk_text
-import re
 """
-Audio processor using faster-whisper for transcription (C++-powered, CTranslate2)
+Audio Processor - Transcribe audio using Whisper and create text embeddings
 """
-import logging
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Dict, Any, List, Optional
+import uuid
 
-from faster_whisper import WhisperModel
-
+from app.core.logging_config import get_safe_logger
+from app.ingestion.processors.base_processor import BaseProcessor
 from app.config import settings
 
-logger = logging.getLogger(__name__)
+logger = get_safe_logger(__name__)
 
 
-class AudioProcessor:
-    """Processor for audio files using faster-whisper (CTranslate2 engine)"""
-
+class AudioProcessor(BaseProcessor):
+    """Process audio files with Whisper transcription"""
+    
     def __init__(self):
-        self.supported_extensions = ['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg']
-        self.model = None
-        self.model_name = getattr(settings, 'WHISPER_MODEL', 'base')
-        self.device = "cpu"  # Move to CPU to save VRAM for Llama
-        self.compute_type = "int8"  # Optimized for CPU speed
-
-    def _load_model(self):
-        """Load faster-whisper model if not already loaded"""
-        if self.model is None:
-            logger.info(f"Loading faster-whisper model: {self.model_name}")
-            logger.info(f"Device: {self.device}, Compute type: {self.compute_type}")
-            
-            self.model = WhisperModel(
-                self.model_name,
-                device=self.device,
-                compute_type=self.compute_type,
-                download_root=str(settings.models_dir / "whisper")
-            )
-            
-            logger.info("faster-whisper model loaded successfully (CTranslate2 engine)")
-            logger.info(f"[faster-whisper] Running on CPU with int8 precision for VRAM optimization")
-
-    def can_process(self, file_path: Path) -> bool:
-        """Check if the processor can handle the file"""
-        return file_path.suffix.lower() in self.supported_extensions
-
-    def extract_text(self, file_path: Path):
-        """
-        Transcribe audio file using faster-whisper, aggregate full transcript, chunk properly, embed each chunk.
-        Returns: List[Dict] with chunked text, timestamps, embeddings, and complete metadata.
-        """
+        super().__init__()
+        self.supported_extensions = ['.mp3', '.wav', '.m4a', '.ogg', '.flac', '.aac', '.wma']
+        self._whisper_model = None
+        self.chunk_size = 512
+        self.chunk_overlap = 50
+    
+    @property
+    def whisper_model(self):
+        """Lazy load Whisper model"""
+        if self._whisper_model is None:
+            try:
+                from faster_whisper import WhisperModel
+                
+                # Use CPU with int8 for VRAM efficiency
+                self._whisper_model = WhisperModel(
+                    "base",
+                    device="cpu",
+                    compute_type="int8"
+                )
+                logger.info("[OK] Faster-Whisper model loaded (CPU, int8)")
+            except Exception as e:
+                logger.error(f"[FAIL] Whisper init failed: {e}")
+                self._whisper_model = False
+        
+        return self._whisper_model if self._whisper_model else None
+    
+    def process(
+        self,
+        file_path: str,
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        """Process audio file and return transcription chunks"""
+        file_path = Path(file_path)
+        metadata = metadata or {}
+        
+        logger.info(f"Processing audio: {file_path}")
+        
+        if not self.whisper_model:
+            logger.error("[FAIL] Whisper model not available")
+            return []
+        
         try:
-            logger.info(f"Processing audio: {file_path}")
-            self._load_model()
-            # Use absolute path and ensure it exists
-            audio_path = file_path.resolve()
-            if not audio_path.exists():
-                raise FileNotFoundError(f"Audio file not found: {audio_path}")
-            
-            # Step 1: Transcribe full audio using faster-whisper
-            segments_iter, info = self.model.transcribe(
-                str(audio_path),
+            # Transcribe audio
+            segments, info = self.whisper_model.transcribe(
+                str(file_path),
                 beam_size=5,
-                language=None  # Auto-detect language
+                language="en",
+                vad_filter=True
             )
             
-            # Convert iterator to list and extract segments
-            segments = list(segments_iter)
+            # Collect full transcription
+            full_text = ""
+            for segment in segments:
+                full_text += segment.text + " "
             
-            metadata = {
-                'duration': info.duration,
-                'language': info.language,
-                'file_size': file_path.stat().st_size,
-            }
+            full_text = full_text.strip()
             
-            # Step 2: Aggregate FULL transcript (NO truncation)
-            full_transcript = ' '.join(seg.text.strip() for seg in segments if seg.text.strip())
-            transcript_length = len(full_transcript)
+            if not full_text:
+                logger.warning(f"No speech detected in {file_path.name}")
+                return []
             
-            logger.info(f"Full transcript length: {transcript_length} chars")
+            logger.info(f"Transcribed {info.duration:.1f}s audio: {len(full_text)} chars")
             
-            # Step 3: Check if chunking is needed
-            if transcript_length <= 235:
-                # Single chunk - no splitting needed
-                embedder = MultimodalEmbedder()
-                embedding = embedder.embed(full_transcript)
-                processed_segments = [{
-                    'text': full_transcript,
-                    'start': float(segments[0].start) if segments else 0.0,
-                    'end': float(segments[-1].end) if segments else metadata['duration'],
-                    'embedding': embedding,
-                    'metadata': metadata,
-                    'file_path': str(file_path),
-                    'chunk_index': 0,
-                    'total_chunks': 1,
-                    'prev_chunk_id': None,
-                    'next_chunk_id': None
-                }]
-                logger.info(f"Audio processed: 1 chunk (no splitting needed)")
-            else:
-                # Multiple chunks needed - split transcript
-                logger.info(f"Transcript exceeds embedding limit — splitting into chunks")
-                chunks = micro_chunk_text(full_transcript, chunk_size=235, chunk_overlap=30)
-                
-                embedder = MultimodalEmbedder()
-                processed_segments = []
-                
-                # Calculate timestamp distribution (best-effort)
-                total_duration = metadata['duration']
-                chars_per_second = transcript_length / total_duration if total_duration > 0 else 0
-                
-                cumulative_chars = 0
-                for chunk_data in chunks:
-                    chunk_text = chunk_data['chunk']
-                    chunk_length = len(chunk_text)
-                    
-                    # Estimate timestamps based on character position
-                    start_time = cumulative_chars / chars_per_second if chars_per_second > 0 else 0
-                    end_time = (cumulative_chars + chunk_length) / chars_per_second if chars_per_second > 0 else total_duration
-                    
-                    # Embed the chunk
-                    embedding = embedder.embed(chunk_text)
-                    
-                    processed_segments.append({
-                        'text': chunk_text,
-                        'start': float(start_time),
-                        'end': float(end_time),
-                        'embedding': embedding,
-                        'metadata': metadata,
-                        'file_path': str(file_path),
-                        'chunk_id': chunk_data['id'],
-                        'prev_chunk_id': chunk_data['prev_chunk_id'],
-                        'next_chunk_id': chunk_data['next_chunk_id']
-                    })
-                    
-                    cumulative_chars += chunk_length
-                
-                logger.info(f"Audio processed: {len(processed_segments)} chunks stored")
+            # Create chunks from transcription
+            chunks = self._create_chunks(
+                text=full_text,
+                file_path=file_path,
+                duration=info.duration,
+                metadata=metadata
+            )
             
-            return processed_segments
+            return chunks
             
         except Exception as e:
-            logger.error(f"Failed to process audio {file_path}: {e}")
-            raise Exception(f"Audio processing failed: {str(e)}")
-
-    def extract_segments(self, file_path: Path) -> List[Dict[str, Any]]:
-        """
-        Extract individual segments as separate chunks
-
-        Args:
-            file_path: Path to the audio file
-
-        Returns:
-            List of segment dictionaries
-        """
-        result = self.extract_text(file_path)
-        segments = result['segments']
-
-        # Add source metadata to each segment
-        for segment in segments:
-            segment.update({
-                'source_file': str(file_path),
-                'modality': 'text',
+            logger.error(f"[FAIL] Audio processing failed: {e}")
+            raise
+    
+    def _create_chunks(
+        self,
+        text: str,
+        file_path: Path,
+        duration: float,
+        metadata: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """Create chunks from transcription"""
+        chunks = []
+        
+        # Single chunk if short
+        if len(text) <= self.chunk_size:
+            chunks.append({
+                'chunk_id': str(uuid.uuid4()),
+                'content': text,
+                'modality': 'audio',
                 'source_type': 'audio',
-                'metadata': result['metadata']
-            })
-
-        return segments
-
-    def get_summary(self, file_path: Path) -> Dict[str, Any]:
-        """
-        Get a summary of the audio file without full transcription
-
-        Args:
-            file_path: Path to the audio file
-
-        Returns:
-            Summary dictionary
-        """
-        try:
-            # Get basic file info
-            file_size = file_path.stat().st_size
-
-            # Get duration using faster-whisper info
-            self._load_model()
-            audio_path = file_path.resolve()
-            
-            # Transcribe with minimal processing to get info
-            _, info = self.model.transcribe(
-                str(audio_path),
-                beam_size=1,
-                language=None
-            )
-
-            return {
+                'chunk_index': 0,
+                'total_chunks': 1,
                 'file_name': file_path.name,
-                'file_size': file_size,
-                'duration': info.duration,
-                'can_process': True
-            }
-
-        except Exception as e:
-            logger.error(f"Failed to get audio summary: {e}")
-            return {
-                'file_name': file_path.name,
+                'file_path': str(file_path),
                 'file_size': file_path.stat().st_size,
-                'can_process': False,
-                'error': str(e)
-            }
+                'processor_type': 'AudioProcessor',
+                'duration': duration,
+                'transcription': text,
+            })
+            return chunks
+        
+        # Split into chunks
+        words = text.split()
+        current_chunk = []
+        current_length = 0
+        chunk_index = 0
+        
+        for word in words:
+            word_length = len(word)
+            
+            if current_length + word_length > self.chunk_size and current_chunk:
+                chunk_text = ' '.join(current_chunk)
+                chunks.append({
+                    'chunk_id': str(uuid.uuid4()),
+                    'content': chunk_text,
+                    'modality': 'audio',
+                    'source_type': 'audio',
+                    'chunk_index': chunk_index,
+                    'file_name': file_path.name,
+                    'file_path': str(file_path),
+                    'file_size': file_path.stat().st_size,
+                    'processor_type': 'AudioProcessor',
+                    'duration': duration,
+                    'transcription': chunk_text,
+                })
+                
+                # Keep overlap
+                overlap_words = current_chunk[-5:] if len(current_chunk) > 5 else []
+                current_chunk = overlap_words
+                current_length = sum(len(w) for w in overlap_words)
+                chunk_index += 1
+            
+            current_chunk.append(word)
+            current_length += word_length + 1
+        
+        # Final chunk
+        if current_chunk:
+            chunk_text = ' '.join(current_chunk)
+            chunks.append({
+                'chunk_id': str(uuid.uuid4()),
+                'content': chunk_text,
+                'modality': 'audio',
+                'source_type': 'audio',
+                'chunk_index': chunk_index,
+                'file_name': file_path.name,
+                'file_path': str(file_path),
+                'file_size': file_path.stat().st_size,
+                'processor_type': 'AudioProcessor',
+                'duration': duration,
+                'transcription': chunk_text,
+            })
+        
+        # Update totals
+        total = len(chunks)
+        for chunk in chunks:
+            chunk['total_chunks'] = total
+        
+        logger.info(f"Audio transcription split into {total} chunks")
+        return chunks

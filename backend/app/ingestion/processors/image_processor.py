@@ -1,220 +1,191 @@
-from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
-from app.ingestion.chunking.text_chunker import micro_chunk_text
 """
-Image processor with OCR capabilities using Tesseract
+Image Processor - Handles standalone images with OCR and visual description
 """
-import logging
+import io
+import base64
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Dict, Any, List, Optional
+import uuid
+import requests
 
-import pytesseract
 from PIL import Image
-import cv2
-import numpy as np
 
+from app.core.logging_config import get_safe_logger
+from app.ingestion.processors.base_processor import BaseProcessor
 from app.config import settings
 
-logger = logging.getLogger(__name__)
+logger = get_safe_logger(__name__)
 
 
-class ImageProcessor:
-    """Processor for image files with OCR"""
-
+class ImageProcessor(BaseProcessor):
+    """Process images with OCR and visual description"""
+    
     def __init__(self):
-        self.supported_extensions = ['.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.tif']
-
-        # Configure Tesseract
-        if hasattr(settings, 'TESSERACT_PATH') and settings.TESSERACT_PATH:
-            pytesseract.pytesseract.tesseract_cmd = settings.TESSERACT_PATH
-
-    def can_process(self, file_path: Path) -> bool:
-        """Check if the processor can handle the file"""
-        return file_path.suffix.lower() in self.supported_extensions
-
-    def preprocess_image(self, image: Image.Image) -> Image.Image:
-        """
-        Preprocess image for better OCR results
-
-        Args:
-            image: PIL Image object
-
-        Returns:
-            Preprocessed PIL Image
-        """
-        # Convert to OpenCV format for processing
-        cv_image = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
-
-        # Convert to grayscale for thresholding
-        gray = cv2.cvtColor(cv_image, cv2.COLOR_BGR2GRAY)
-
-        # Apply noise reduction
-        gray = cv2.medianBlur(gray, 3)
-
-        # Apply thresholding for better contrast
-        _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-
-        # Convert back to PIL
-        processed_image = Image.fromarray(thresh)
-
-        return processed_image
-
-    def extract_text(self, file_path: Path) -> Dict[str, Any]:
-        """
-        Dual-vector extraction for image: returns two entries (visual, OCR if confidence >70%).
-        Each entry contains embedding, OCR text, resolution, and file path.
-        Returns: List[Dict] with 'type' ('visual' or 'ocr'), 'embedding', 'ocr_text', 'ocr_confidence', 'metadata', 'file_path'.
-        """
+        super().__init__()
+        self.supported_extensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.tiff', '.tif']
+    
+    def process(
+        self,
+        file_path: str,
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        """Process image and return chunks with description"""
+        file_path = Path(file_path)
+        metadata = metadata or {}
+        
+        logger.info(f"Processing image: {file_path}")
+        
         try:
-            logger.info(f"Processing image: {file_path}")
-            image = Image.open(file_path)
-            metadata = {
-                'width': image.width,
-                'height': image.height,
-                'mode': image.mode,
-                'format': image.format,
-                'file_size': file_path.stat().st_size,
-            }
-            processed_image = self.preprocess_image(image)
-            # OCR
-            ocr_text = pytesseract.image_to_string(processed_image).strip()
-            confidence_data = pytesseract.image_to_data(processed_image, output_type=pytesseract.Output.DICT)
-            confidences = [int(conf) for conf in confidence_data['conf'] if conf != '-1']
-            avg_confidence = sum(confidences) / len(confidences) if confidences else 0
-
-            embedder = MultimodalEmbedder()
-            results = []
+            # Open and validate image
+            img = Image.open(file_path)
+            img_format = img.format or file_path.suffix.upper().replace('.', '')
+            width, height = img.size
+            mode = img.mode
             
-            # Visual entry (always include)
-            visual_embedding = embedder.embed(image)
-            results.append({
-                'type': 'visual',
-                'embedding': visual_embedding,
-                'ocr_text': ocr_text,
-                'ocr_confidence': avg_confidence,
-                'metadata': metadata,
-                'file_path': str(file_path),
+            # Convert to RGB if necessary
+            if mode not in ['RGB', 'L']:
+                img = img.convert('RGB')
+            
+            # Get image as bytes for CLIP embedding
+            img_bytes = io.BytesIO()
+            img.save(img_bytes, format='PNG')
+            img_bytes.seek(0)
+            image_data = img_bytes.getvalue()
+            
+            # Get image description using Ollama vision or fallback
+            description = self._describe_image(file_path, img)
+            
+            # Try OCR for text extraction
+            ocr_text, ocr_confidence = self._extract_ocr_text(file_path)
+            
+            # Combine into content for text embedding
+            content_parts = []
+            if description:
+                content_parts.append(f"Image description: {description}")
+            if ocr_text and ocr_confidence > 30:
+                content_parts.append(f"Text in image: {ocr_text}")
+            
+            combined_content = "\n".join(content_parts) if content_parts else f"Image: {file_path.stem}"
+            
+            logger.info(f"Image processed: description={bool(description)}, OCR confidence={ocr_confidence:.1f}%")
+            
+            # Create chunk
+            chunk = {
+                'chunk_id': str(uuid.uuid4()),
+                'content': combined_content,
+                'modality': 'image',
+                'source_type': 'image',
                 'chunk_index': 0,
-                'total_chunks': 1  # Visual is always single chunk
-            })
+                'total_chunks': 1,
+                'file_name': file_path.name,
+                'file_path': str(file_path),
+                'file_size': file_path.stat().st_size,
+                'processor_type': 'ImageProcessor',
+                'width': width,
+                'height': height,
+                'format': img_format,
+                'description': description,
+                'ocr_text': ocr_text,
+                'ocr_confidence': ocr_confidence,
+                'image_data': image_data,  # For CLIP image embedding
+            }
             
-            # OCR entry (only if confidence > 70% and text is not empty)
-            if avg_confidence > 70 and ocr_text:
-                ocr_length = len(ocr_text)
-                
-                if ocr_length <= 235:
-                    # Single OCR chunk
-                    ocr_embedding = embedder.embed(ocr_text)
-                    results.append({
-                        'type': 'ocr',
-                        'embedding': ocr_embedding,
-                        'ocr_text': ocr_text,
-                        'ocr_confidence': avg_confidence,
-                        'metadata': metadata,
-                        'file_path': str(file_path),
-                        'chunk_index': 0,
-                        'total_chunks': 1,
-                        'prev_chunk_id': None,
-                        'next_chunk_id': None
-                    })
-                    logger.info(f"Image processed: visual + 1 OCR chunk, confidence: {avg_confidence:.2f}%")
-                else:
-                    # Multiple OCR chunks needed
-                    logger.info(f"OCR text exceeds limit ({ocr_length} chars) — splitting into chunks")
-                    ocr_chunks = micro_chunk_text(ocr_text, chunk_size=235, chunk_overlap=30)
+            return [chunk]
+            
+        except Exception as e:
+            logger.error(f"[FAIL] Image processing failed: {e}")
+            raise
+    
+    def _describe_image(self, file_path: Path, img: Image.Image) -> str:
+        """Get image description using Ollama vision model or fallback"""
+        # Try Ollama vision first
+        try:
+            with open(file_path, 'rb') as f:
+                image_base64 = base64.b64encode(f.read()).decode('utf-8')
+            
+            # Try vision-capable models
+            vision_models = ['llava', 'llava:7b', 'bakllava', 'llama3.2-vision']
+            
+            for model in vision_models:
+                try:
+                    response = requests.post(
+                        f"{settings.ollama_host}/api/generate",
+                        json={
+                            "model": model,
+                            "prompt": "Describe this image concisely. Focus on: main subjects, visible text, colors, and key elements. Keep it under 100 words.",
+                            "images": [image_base64],
+                            "stream": False,
+                            "options": {"temperature": 0.3, "num_predict": 150}
+                        },
+                        timeout=30
+                    )
                     
-                    for i, chunk_data in enumerate(ocr_chunks):
-                        ocr_embedding = embedder.embed(chunk_data['chunk'])
-                        results.append({
-                            'type': 'ocr',
-                            'embedding': ocr_embedding,
-                            'ocr_text': chunk_data['chunk'],
-                            'ocr_confidence': avg_confidence,
-                            'metadata': metadata,
-                            'file_path': str(file_path),
-                            'chunk_index': i,
-                            'total_chunks': len(ocr_chunks),
-                            'chunk_id': chunk_data['id'],
-                            'prev_chunk_id': chunk_data['prev_chunk_id'],
-                            'next_chunk_id': chunk_data['next_chunk_id']
-                        })
-                    logger.info(f"Image processed: visual + {len(ocr_chunks)} OCR chunks, confidence: {avg_confidence:.2f}%")
+                    if response.status_code == 200:
+                        desc = response.json().get('response', '').strip()
+                        if desc:
+                            logger.info(f"[OK] Image described using {model}")
+                            return desc
+                except Exception:
+                    continue
+                    
+        except Exception as e:
+            logger.debug(f"Ollama vision failed: {e}")
+        
+        # Fallback to basic description
+        return self._basic_description(img, file_path)
+    
+    def _basic_description(self, img: Image.Image, file_path: Path) -> str:
+        """Generate basic description from image properties"""
+        width, height = img.size
+        mode = img.mode
+        
+        # Analyze dominant color
+        try:
+            img_small = img.resize((50, 50)).convert('RGB')
+            colors = img_small.getcolors(maxcolors=2500)
+            if colors:
+                dominant = max(colors, key=lambda x: x[0])
+                r, g, b = dominant[1]
+                if r > 200 and g > 200 and b > 200:
+                    color_name = "light/white tones"
+                elif r < 50 and g < 50 and b < 50:
+                    color_name = "dark/black tones"
+                elif r > g and r > b:
+                    color_name = "red tones"
+                elif g > r and g > b:
+                    color_name = "green tones"
+                elif b > r and b > g:
+                    color_name = "blue tones"
+                else:
+                    color_name = "mixed colors"
             else:
-                logger.info(f"Image processed: visual only (OCR confidence: {avg_confidence:.2f}%)")
+                color_name = "various colors"
+        except Exception:
+            color_name = "unknown colors"
+        
+        return f"Image '{file_path.stem}' - {width}x{height} pixels, {mode} mode, predominantly {color_name}"
+    
+    def _extract_ocr_text(self, file_path: Path) -> tuple:
+        """Extract text from image using OCR"""
+        try:
+            import pytesseract
+            from PIL import Image
             
-            return results
+            img = Image.open(file_path)
+            
+            # Get OCR text
+            ocr_text = pytesseract.image_to_string(img).strip()
+            
+            # Get confidence
+            data = pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT)
+            confidences = [int(c) for c in data['conf'] if str(c).isdigit() and int(c) > 0]
+            avg_confidence = sum(confidences) / len(confidences) if confidences else 0
+            
+            return ocr_text, avg_confidence
+            
+        except ImportError:
+            logger.debug("pytesseract not available")
+            return "", 0
         except Exception as e:
-            logger.error(f"Failed to process image {file_path}: {e}")
-            raise Exception(f"Image processing failed: {str(e)}")
-
-    def extract_regions(self, file_path: Path) -> List[Dict[str, Any]]:
-        """
-        Extract text from different regions of the image
-
-        Args:
-            file_path: Path to the image file
-
-        Returns:
-            List of region dictionaries with text and coordinates
-        """
-        try:
-            image = Image.open(file_path)
-            processed_image = self.preprocess_image(image)
-
-            # Get detailed OCR data
-            data = pytesseract.image_to_data(processed_image, output_type=pytesseract.Output.DICT)
-
-            regions = []
-            n_boxes = len(data['text'])
-
-            for i in range(n_boxes):
-                if int(data['conf'][i]) > 60:  # Only high confidence regions
-                    region = {
-                        'text': data['text'][i],
-                        'confidence': int(data['conf'][i]),
-                        'x': data['left'][i],
-                        'y': data['top'][i],
-                        'width': data['width'][i],
-                        'height': data['height'][i],
-                        'source_file': str(file_path),
-                        'modality': 'text',
-                        'source_type': 'image'
-                    }
-                    regions.append(region)
-
-            return regions
-
-        except Exception as e:
-            logger.error(f"Failed to extract regions from image {file_path}: {e}")
-            return []
-
-    def get_summary(self, file_path: Path) -> Dict[str, Any]:
-        """
-        Get a summary of the image without full OCR
-
-        Args:
-            file_path: Path to the image file
-
-        Returns:
-            Summary dictionary
-        """
-        try:
-            image = Image.open(file_path)
-
-            return {
-                'file_name': file_path.name,
-                'file_size': file_path.stat().st_size,
-                'width': image.width,
-                'height': image.height,
-                'mode': image.mode,
-                'format': image.format,
-                'can_process': True
-            }
-
-        except Exception as e:
-            logger.error(f"Failed to get image summary: {e}")
-            return {
-                'file_name': file_path.name,
-                'file_size': file_path.stat().st_size,
-                'can_process': False,
-                'error': str(e)
-            }
+            logger.debug(f"OCR failed: {e}")
+            return "", 0

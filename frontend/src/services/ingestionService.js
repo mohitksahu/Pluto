@@ -11,6 +11,7 @@ import { getSessionId } from './sessionService';
 export const uploadSingleFile = async (file, options = {}) => {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('session_id', getSessionId());  // Add this line
   
   // Add optional parameters
   if (options.chunking_strategy) {

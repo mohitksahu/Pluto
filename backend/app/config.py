@@ -1,126 +1,230 @@
 """
-Configuration settings for the Multimodal RAG System
+Global Configuration for Multimodal RAG System
+Optimized for RTX 3050 6GB VRAM with Llama 3.2 1B
 """
-
+import os
 from pathlib import Path
-from typing import List
-
+from typing import List, Optional
+from pydantic_settings import BaseSettings
 from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables"""
+    """Application settings with VRAM-optimized defaults for RTX 3050 6GB"""
 
-    # =======================
-    # API Keys
-    # =======================
-    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
-    twilio_account_sid: str = Field(default="", alias="TWILIO_ACCOUNT_SID")
-    twilio_auth_token: str = Field(default="", alias="TWILIO_AUTH_TOKEN")
-    twilio_whatsapp_number: str = Field(default="", alias="TWILIO_WHATSAPP_NUMBER")
-    whatsapp_recipient_number: str = Field(default="", alias="WHATSAPP_RECIPIENT_NUMBER")
-    langsmith_api_key: str = Field(default="", alias="LANGSMITH_API_KEY")
-    langsmith_project_name: str = Field(
-        default="multimodal-rag-system", alias="LANGSMITH_PROJECT_NAME"
-    )
+    # ===========================================
+    # APPLICATION SETTINGS
+    # ===========================================
+    app_name: str = "Multimodal RAG System"
+    app_version: str = "2.0.0"
+    debug: bool = True
+    host: str = "0.0.0.0"
+    port: int = 8000
+    log_level: str = "INFO"
 
-    # =======================
-    # Application Metadata
-    # =======================
-    app_name: str = Field(default="Multimodal RAG System", alias="APP_NAME")
-    app_version: str = Field(default="1.0.0", alias="APP_VERSION")
-    debug: bool = Field(default=True, alias="DEBUG")
-    host: str = Field(default="0.0.0.0", alias="HOST")
-    port: int = Field(default=8000, alias="PORT")
+    # ===========================================
+    # PATH SETTINGS
+    # ===========================================
+    base_dir: Path = Path("F:/Pluto")
+    data_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data"))
+    models_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data/models"))
+    upload_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data/uploads"))
+    log_file_path: Path = Field(default_factory=lambda: Path("F:/Pluto/data/logs/app.log"))
+    chat_history_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data/chat_history"))
 
-    # =======================
-    # Base Path
-    # =======================
-    base_path: Path = Path(__file__).resolve().parent.parent
+    # ===========================================
+    # GPU / VRAM BUDGET (RTX 3050 6GB)
+    # ===========================================
+    total_vram_gb: float = 6.0
+    vram_buffer_gb: float = 0.5  # Reserve for OS/display
 
-    # =======================
-    # LLM Configuration
-    # =======================
-    llm_backend: str = Field(default="llama_cpp", alias="LLM_BACKEND")
+    # VRAM Allocation Strategy with Llama 3.2 1B:
+    # - Ollama LLM (1B): ~1.5GB
+    # - CLIP Embeddings: ~0.8GB
+    # - Whisper (base): ~0.5GB
+    # - Qdrant/Other: ~0.5GB
+    # - Buffer: ~0.5GB
+    # Total: ~3.8GB (plenty of headroom!)
 
-    llama_cpp_n_gpu_layers: int = Field(default=-1, alias="LLAMA_CPP_N_GPU_LAYERS")
-    llama_cpp_main_gpu: int = Field(default=0, alias="LLAMA_CPP_MAIN_GPU")
-    llama_cpp_n_ctx: int = Field(default=4096, alias="LLAMA_CPP_N_CTX")
-    llama_cpp_n_batch: int = Field(default=512, alias="LLAMA_CPP_N_BATCH")
-    llama_cpp_n_threads: int = Field(default=8, alias="LLAMA_CPP_N_THREADS")
+    ollama_vram_gb: float = 1.5
+    clip_vram_gb: float = 0.8
+    whisper_vram_gb: float = 0.5
 
-    temperature: float = Field(default=0.1, alias="TEMPERATURE")
-    max_tokens: int = Field(default=2048, alias="MAX_TOKENS")
+    # ===========================================
+    # OLLAMA SETTINGS - Using Llama 3.2 1B
+    # ===========================================
+    ollama_host: str = "http://localhost:11434"
+    
+    # IMPORTANT: Using 1B model for all tasks
+    ollama_model: str = "llama3.2:1b"
+    ollama_embedding_model: str = "nomic-embed-text"  # Optional
+    
+    ollama_timeout: int = 120
+    ollama_num_ctx: int = 4096  # Context window (1B supports up to 128k but 4k is efficient)
+    ollama_num_gpu: int = 99  # Layers to offload to GPU (99 = all)
+    ollama_num_thread: int = 4
+    ollama_temperature: float = 0.1
+    ollama_top_p: float = 0.9
+    ollama_top_k: int = 40
+    ollama_repeat_penalty: float = 1.1
 
-    # =======================
-    # Audio (Whisper)
-    # =======================
-    whisper_model_name: str = Field(default="base", alias="WHISPER_MODEL_NAME")
+    # Fallback llama_cpp settings (not used with Ollama)
+    llama_cpp_n_ctx: int = 2048
+    llama_cpp_n_threads: int = 4
+    llama_cpp_n_gpu_layers: int = 99
+    llama_cpp_n_batch: int = 512
+    llama_cpp_main_gpu: int = 0
 
-    # =======================
-    # Vector Store (Qdrant)
-    # =======================
-    collection_name: str = Field(default="pluto-rag", alias="COLLECTION_NAME")
-    embedding_dimension: int = Field(default=512, alias="EMBEDDING_DIMENSION")
-    qdrant_host: str = Field(default="localhost", alias="QDRANT_HOST")
-    qdrant_port: int = Field(default=6333, alias="QDRANT_PORT")
+    # ===========================================
+    # EMBEDDING SETTINGS (FastEmbed CLIP)
+    # ===========================================
+    embedding_model: str = "Qdrant/clip-ViT-B-32-text"
+    embedding_dimension: int = 512
+    image_embedding_model: str = "Qdrant/clip-ViT-B-32-vision"
+    embedding_batch_size: int = 32
+    embedding_max_length: int = 77  # CLIP token limit
 
-    # =======================
-    # Retrieval
-    # =======================
-    max_retrieval_results: int = Field(default=10, alias="MAX_RETRIEVAL_RESULTS")
-    similarity_threshold: float = Field(default=0.4, alias="SIMILARITY_THRESHOLD")
-    reranking_enabled: bool = Field(default=True, alias="RERANKING_ENABLED")
+    # ===========================================
+    # WHISPER SETTINGS (Audio Transcription)
+    # ===========================================
+    whisper_model: str = "base"  # tiny, base, small, medium
+    whisper_device: str = "cuda"
+    whisper_compute_type: str = "float16"  # float16 for GPU
+    whisper_beam_size: int = 5
+    whisper_language: str = "en"
 
-    # =======================
-    # Uploads
-    # =======================
-    max_upload_size: int = Field(default=100_000_000, alias="MAX_UPLOAD_SIZE")
+    # ===========================================
+    # QDRANT SETTINGS
+    # ===========================================
+    qdrant_host: str = "localhost"
+    qdrant_port: int = 6333
+    collection_name: str = "pluto_multimodal"
+    qdrant_prefer_grpc: bool = False
 
-    allowed_extensions: List[str] = Field(
-        default_factory=lambda: [
-            "pdf", "doc", "docx", "txt",
-            "jpg", "jpeg", "png",
-            "mp3", "wav", "flac",
+    # ===========================================
+    # RETRIEVAL SETTINGS
+    # ===========================================
+    # Vector Search
+    similarity_threshold: float = 0.35
+    default_top_k: int = 10
+    max_top_k: int = 50
+
+    # BM25 Settings
+    bm25_enabled: bool = True
+    bm25_k1: float = 1.5
+    bm25_b: float = 0.75
+    bm25_weight: float = 0.3
+
+    # MMR Settings
+    mmr_enabled: bool = True
+    mmr_lambda: float = 0.7
+    mmr_fetch_k: int = 20
+
+    # Multi-Query Settings
+    multi_query_enabled: bool = True
+    multi_query_count: int = 3
+
+    # Hybrid Search Weights
+    dense_weight: float = 0.5
+    sparse_weight: float = 0.3
+    rerank_weight: float = 0.2
+
+    # Reranking
+    reranking_enabled: bool = True
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    rerank_top_k: int = 5
+
+    # ===========================================
+    # MULTI-AGENT SETTINGS - All use 1B model
+    # ===========================================
+    agent_supervisor_model: str = "llama3.2:1b"
+    agent_worker_model: str = "llama3.2:1b"
+    agent_max_iterations: int = 5
+    agent_timeout: int = 60
+
+    # Agent Types
+    enable_retrieval_agent: bool = True
+    enable_reasoning_agent: bool = True
+    enable_validation_agent: bool = True
+    enable_response_agent: bool = True
+
+    # ===========================================
+    # CHUNKING SETTINGS
+    # ===========================================
+    chunk_size: int = 235
+    chunk_overlap: int = 30
+    min_chunk_size: int = 50
+
+    # ===========================================
+    # EVIDENCE & REASONING
+    # ===========================================
+    confidence_threshold: float = 0.5
+    refusal_threshold: float = 0.3
+    max_evidence_pieces: int = 5
+    conflict_detection_enabled: bool = True
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        extra = "ignore"
+
+    def ensure_directories(self):
+        """Create necessary directories if they don't exist"""
+        directories = [
+            self.data_dir,
+            self.models_dir,
+            self.upload_dir,
+            self.upload_dir / "text",
+            self.upload_dir / "images",
+            self.upload_dir / "audio",
+            self.upload_dir / "processed",
+            self.log_file_path.parent,
+            self.chat_history_dir,
+            self.data_dir / "logs" / "retrieval",
+            self.logs_dir / "application",
+            self.logs_dir / "errors",
+            self.logs_dir / "retrieval",
+            self.cache_dir / "embeddings",
+            self.cache_dir / "ocr_results",
+            self.cache_dir / "transcriptions",
+            self.vectorstore_dir,
+            self.qdrant_storage_dir,
         ]
-    )
+        for directory in directories:
+            directory.mkdir(parents=True, exist_ok=True)
 
-    # =======================
-    # Notifications
-    # =======================
-    notification_enabled: bool = Field(default=True, alias="NOTIFICATION_ENABLED")
-    notification_conflict_threshold: float = Field(
-        default=0.3, alias="NOTIFICATION_CONFLICT_THRESHOLD"
-    )
-    notification_uncertainty_threshold: float = Field(
-        default=0.5, alias="NOTIFICATION_UNCERTAINTY_THRESHOLD"
-    )
+    def get_vram_allocation(self) -> dict:
+        """Get current VRAM allocation strategy"""
+        allocated = self.ollama_vram_gb + self.clip_vram_gb + self.whisper_vram_gb + self.vram_buffer_gb
+        return {
+            "total_vram_gb": self.total_vram_gb,
+            "allocated": {
+                "ollama_llm_1b": self.ollama_vram_gb,
+                "clip_embeddings": self.clip_vram_gb,
+                "whisper_base": self.whisper_vram_gb,
+                "buffer": self.vram_buffer_gb,
+            },
+            "total_allocated": allocated,
+            "available": self.total_vram_gb - allocated
+        }
 
-    # =======================
-    # Logging
-    # =======================
-    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    def get_ollama_options(self) -> dict:
+        """Get Ollama generation options"""
+        return {
+            "num_ctx": self.ollama_num_ctx,
+            "num_gpu": self.ollama_num_gpu,
+            "num_thread": self.ollama_num_thread,
+            "temperature": self.ollama_temperature,
+            "top_p": self.ollama_top_p,
+            "top_k": self.ollama_top_k,
+            "repeat_penalty": self.ollama_repeat_penalty,
+        }
 
-    # =======================
-    # Pydantic Settings Config
-    # =======================
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        case_sensitive=False,
-        extra="allow",
-    )
-
-    # =======================
-    # Derived Paths
-    # =======================
-    @property
-    def data_dir(self) -> Path:
-        return self.base_path / "data"
 
     @property
-    def models_dir(self) -> Path:
-        return self.data_dir / "models"
+    def uploads_dir(self) -> Path:
+        """Alias for upload_dir to match expected naming"""
+        return self.upload_dir
 
     @property
     def vectorstore_dir(self) -> Path:
@@ -131,10 +235,6 @@ class Settings(BaseSettings):
         return self.vectorstore_dir / "qdrant_storage"
 
     @property
-    def uploads_dir(self) -> Path:
-        return self.data_dir / "uploads"
-
-    @property
     def logs_dir(self) -> Path:
         return self.data_dir / "logs"
 
@@ -142,33 +242,6 @@ class Settings(BaseSettings):
     def cache_dir(self) -> Path:
         return self.data_dir / "cache"
 
-    @property
-    def log_file_path(self) -> Path:
-        return self.logs_dir / "application" / "app.log"
 
-    # =======================
-    # Directory Bootstrap
-    # =======================
-    def ensure_directories(self) -> None:
-        directories = [
-            self.models_dir,
-            self.vectorstore_dir,
-            self.qdrant_storage_dir,
-            self.uploads_dir / "text",
-            self.uploads_dir / "images",
-            self.uploads_dir / "audio",
-            self.uploads_dir / "processed",
-            self.logs_dir / "application",
-            self.logs_dir / "errors",
-            self.cache_dir / "embeddings",
-            self.cache_dir / "ocr_results",
-            self.cache_dir / "transcriptions",
-        ]
-
-        for directory in directories:
-            directory.mkdir(parents=True, exist_ok=True)
-
-
-# Singleton instance
+# Global settings instance
 settings = Settings()
-settings.ensure_directories()
