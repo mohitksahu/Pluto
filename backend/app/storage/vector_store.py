@@ -64,12 +64,13 @@ class VectorStore:
 
         return chunk
 
-    def add_documents(self, chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def add_documents(self, chunks: List[Dict[str, Any]], session_id: str = "default") -> Dict[str, Any]:
         """
         Add documents with multimodal embeddings to Qdrant vector store
 
         Args:
             chunks: List of chunk dictionaries
+            session_id: Session identifier (default: "default")
 
         Returns:
             Summary of addition operation
@@ -126,6 +127,9 @@ class VectorStore:
                 # Add any additional metadata
                 if 'metadata' in chunk:
                     payload.update(chunk['metadata'])
+
+                # Add session isolation
+                payload['session_id'] = session_id
 
                 documents_data.append({
                     "id": chunk['chunk_id'],
@@ -213,7 +217,7 @@ class VectorStore:
             logger.error(f"Failed to validate ingestion: {e}")
             return {"error": str(e)}
 
-    def query(self, query_text: str, modality: str = "text", n_results: int = 10,
+    def query(self, query_text: str, session_id: str = "default", modality: str = "text", n_results: int = 10,
               query_topic: Optional[str] = None, query_concepts: Optional[List[str]] = None,
               skip_gate: bool = False) -> Dict[str, Any]:
         """
@@ -221,6 +225,7 @@ class VectorStore:
 
         Args:
             query_text: Query string
+            session_id: Session identifier (default: "default")
             modality: Modality to search in ("text", "image", "audio")
             n_results: Number of results to return
             query_topic: Extracted topic from query
@@ -302,12 +307,24 @@ class VectorStore:
             # to apply additional filtering that might block valid results
 
             # Step 6: Search vectors with relaxed threshold
+            # Build session filter
+            from qdrant_client.http import models
+            
+            session_filter = models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="session_id",
+                        match=models.MatchValue(value=session_id)
+                    )
+                ]
+            )
+            
             results = self.qdrant_client.search_vectors(
                 query_vector=query_embedding,
                 vector_name=vector_name,
                 limit=n_results,
                 score_threshold=0.2,  # Lowered from 0.4 for better recall
-                filter_conditions=None  # No filter - gate already validated
+                filter_conditions=session_filter  # SESSION ISOLATION ENABLED
             )
 
             logger.info(f"[QUERY] Retrieved {len(results)} points")
@@ -520,6 +537,43 @@ User query: {query_text}"""
         except Exception as e:
             logger.error(f"Failed to delete documents by source: {e}")
             raise
+
+    def delete_by_session(self, session_id: str) -> int:
+        """
+        Delete all documents for a specific session
+        
+        Args:
+            session_id: Session identifier
+            
+        Returns:
+            Number of documents deleted
+        """
+        try:
+            from qdrant_client.http import models
+            
+            logger.info(f"[DELETE] Removing all documents for session: {session_id}")
+            
+            # Delete points matching session_id
+            self.qdrant_client.client.delete(
+                collection_name=settings.collection_name,
+                points_selector=models.FilterSelector(
+                    filter=models.Filter(
+                        must=[
+                            models.FieldCondition(
+                                key="session_id",
+                                match=models.MatchValue(value=session_id)
+                            )
+                        ]
+                    )
+                )
+            )
+            
+            logger.info(f"[DELETE] Successfully cleared session: {session_id}")
+            return 1  # Qdrant doesn't return count, so return 1 for success
+            
+        except Exception as e:
+            logger.error(f"Failed to delete session documents: {e}")
+            return 0
 
     def get_stats(self) -> Dict[str, Any]:
         """Get vector store statistics"""

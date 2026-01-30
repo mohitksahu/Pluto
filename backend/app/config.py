@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import List
 
 from pydantic import Field
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -15,92 +15,101 @@ class Settings(BaseSettings):
     # =======================
     # API Keys
     # =======================
-    openai_api_key: str = Field("", env="OPENAI_API_KEY")
-    twilio_account_sid: str = Field("", env="TWILIO_ACCOUNT_SID")
-    twilio_auth_token: str = Field("", env="TWILIO_AUTH_TOKEN")
-    twilio_whatsapp_number: str = Field("", env="TWILIO_WHATSAPP_NUMBER")
-    whatsapp_recipient_number: str = Field("", env="WHATSAPP_RECIPIENT_NUMBER")
-    langsmith_api_key: str = Field("", env="LANGSMITH_API_KEY")
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    twilio_account_sid: str = Field(default="", alias="TWILIO_ACCOUNT_SID")
+    twilio_auth_token: str = Field(default="", alias="TWILIO_AUTH_TOKEN")
+    twilio_whatsapp_number: str = Field(default="", alias="TWILIO_WHATSAPP_NUMBER")
+    whatsapp_recipient_number: str = Field(default="", alias="WHATSAPP_RECIPIENT_NUMBER")
+    langsmith_api_key: str = Field(default="", alias="LANGSMITH_API_KEY")
     langsmith_project_name: str = Field(
-        "multimodal-rag-system", env="LANGSMITH_PROJECT_NAME"
+        default="multimodal-rag-system", alias="LANGSMITH_PROJECT_NAME"
     )
 
     # =======================
     # Application Metadata
     # =======================
-    app_name: str = Field("Multimodal RAG System", env="APP_NAME")
-    app_version: str = Field("1.0.0", env="APP_VERSION")
-    debug: bool = Field(True, env="DEBUG")
-    host: str = Field("0.0.0.0", env="HOST")
-    port: int = Field(8000, env="PORT")
+    app_name: str = Field(default="Multimodal RAG System", alias="APP_NAME")
+    app_version: str = Field(default="1.0.0", alias="APP_VERSION")
+    debug: bool = Field(default=True, alias="DEBUG")
+    host: str = Field(default="0.0.0.0", alias="HOST")
+    port: int = Field(default=8000, alias="PORT")
 
     # =======================
-    # Paths (derived, not env-driven)
+    # Base Path
     # =======================
-    base_path: Path = Path(__file__).parent.parent.parent
+    base_path: Path = Path(__file__).resolve().parent.parent
 
     # =======================
-    # LLM Configuration (llama.cpp)
+    # LLM Configuration
     # =======================
-    llm_backend: str = Field("llama_cpp", env="LLM_BACKEND")
+    llm_backend: str = Field(default="llama_cpp", alias="LLM_BACKEND")
 
-    llama_cpp_n_gpu_layers: int = Field(-1, env="LLAMA_CPP_N_GPU_LAYERS")
-    llama_cpp_main_gpu: int = Field(0, env="LLAMA_CPP_MAIN_GPU")
-    llama_cpp_n_ctx: int = Field(4096, env="LLAMA_CPP_N_CTX")
-    llama_cpp_n_batch: int = Field(512, env="LLAMA_CPP_N_BATCH")
-    llama_cpp_n_threads: int = Field(8, env="LLAMA_CPP_N_THREADS")
-    temperature: float = Field(0.1, env="TEMPERATURE")
-    max_tokens: int = Field(2048, env="MAX_TOKENS")
+    llama_cpp_n_gpu_layers: int = Field(default=-1, alias="LLAMA_CPP_N_GPU_LAYERS")
+    llama_cpp_main_gpu: int = Field(default=0, alias="LLAMA_CPP_MAIN_GPU")
+    llama_cpp_n_ctx: int = Field(default=4096, alias="LLAMA_CPP_N_CTX")
+    llama_cpp_n_batch: int = Field(default=512, alias="LLAMA_CPP_N_BATCH")
+    llama_cpp_n_threads: int = Field(default=8, alias="LLAMA_CPP_N_THREADS")
+
+    temperature: float = Field(default=0.1, alias="TEMPERATURE")
+    max_tokens: int = Field(default=2048, alias="MAX_TOKENS")
 
     # =======================
     # Audio (Whisper)
     # =======================
-    whisper_model_name: str = Field("base", env="WHISPER_MODEL_NAME")
+    whisper_model_name: str = Field(default="base", alias="WHISPER_MODEL_NAME")
 
     # =======================
     # Vector Store (Qdrant)
     # =======================
-    collection_name: str = Field("pluto-rag", env="COLLECTION_NAME")
-    embedding_dimension: int = Field(512, env="EMBEDDING_DIMENSION")
-    qdrant_host: str = Field("localhost", env="QDRANT_HOST")
-    qdrant_port: int = Field(6333, env="QDRANT_PORT")
+    collection_name: str = Field(default="pluto-rag", alias="COLLECTION_NAME")
+    embedding_dimension: int = Field(default=512, alias="EMBEDDING_DIMENSION")
+    qdrant_host: str = Field(default="localhost", alias="QDRANT_HOST")
+    qdrant_port: int = Field(default=6333, alias="QDRANT_PORT")
 
     # =======================
     # Retrieval
     # =======================
-    max_retrieval_results: int = Field(10, env="MAX_RETRIEVAL_RESULTS")
-    similarity_threshold: float = Field(0.4, env="SIMILARITY_THRESHOLD")
-    reranking_enabled: bool = Field(True, env="RERANKING_ENABLED")
+    max_retrieval_results: int = Field(default=10, alias="MAX_RETRIEVAL_RESULTS")
+    similarity_threshold: float = Field(default=0.4, alias="SIMILARITY_THRESHOLD")
+    reranking_enabled: bool = Field(default=True, alias="RERANKING_ENABLED")
 
     # =======================
     # Uploads
     # =======================
-    max_upload_size: int = Field(100_000_000, env="MAX_UPLOAD_SIZE")
+    max_upload_size: int = Field(default=100_000_000, alias="MAX_UPLOAD_SIZE")
 
-    # IMPORTANT: List should NOT come from env directly
-    allowed_extensions: List[str] = [
-        "pdf", "doc", "docx", "txt",
-        "jpg", "jpeg", "png",
-        "mp3", "wav", "flac",
-    ]
+    allowed_extensions: List[str] = Field(
+        default_factory=lambda: [
+            "pdf", "doc", "docx", "txt",
+            "jpg", "jpeg", "png",
+            "mp3", "wav", "flac",
+        ]
+    )
 
     # =======================
     # Notifications
     # =======================
-    notification_enabled: bool = Field(True, env="NOTIFICATION_ENABLED")
-    notification_conflict_threshold: float = Field(0.3, env="NOTIFICATION_CONFLICT_THRESHOLD")
-    notification_uncertainty_threshold: float = Field(0.5, env="NOTIFICATION_UNCERTAINTY_THRESHOLD")
+    notification_enabled: bool = Field(default=True, alias="NOTIFICATION_ENABLED")
+    notification_conflict_threshold: float = Field(
+        default=0.3, alias="NOTIFICATION_CONFLICT_THRESHOLD"
+    )
+    notification_uncertainty_threshold: float = Field(
+        default=0.5, alias="NOTIFICATION_UNCERTAINTY_THRESHOLD"
+    )
 
     # =======================
     # Logging
     # =======================
-    log_level: str = Field("INFO", env="LOG_LEVEL")
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
-        protected_namespaces = ()
-        extra = "allow"
+    # =======================
+    # Pydantic Settings Config
+    # =======================
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+        extra="allow",
+    )
 
     # =======================
     # Derived Paths
@@ -160,6 +169,6 @@ class Settings(BaseSettings):
             directory.mkdir(parents=True, exist_ok=True)
 
 
-# Singleton
+# Singleton instance
 settings = Settings()
 settings.ensure_directories()

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import "../styles/NewPlanet.css";
 import { useNavigate } from "react-router-dom";
+import { deletePlanet, renamePlanet } from '../services/sessionService';
 
 const NewPlanet = () => {
   const navigate = useNavigate();
@@ -64,11 +65,17 @@ const NewPlanet = () => {
     setOpenMenuId(openMenuId === planetId ? null : planetId);
   };
 
-  const handleDeletePlanet = (planetId) => {
-    const updatedHistory = planetHistory.filter(planet => planet.id !== planetId);
-    setPlanetHistory(updatedHistory);
-    localStorage.setItem('planetHistory', JSON.stringify(updatedHistory));
-    setOpenMenuId(null);
+  const handleDeletePlanet = async (planetId) => {
+    try {
+      await deletePlanet(planetId);
+      // Refresh planet list
+      const history = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+      setPlanetHistory(history);
+      setOpenMenuId(null);
+    } catch (error) {
+      console.error('Failed to delete planet:', error);
+      alert('Failed to delete planet. Please try again.');
+    }
   };
 
   const handleRenamePlanet = (planet) => {
@@ -85,22 +92,19 @@ const NewPlanet = () => {
       return;
     }
 
-    // Check for duplicate names (excluding the current planet)
     const existingPlanet = planetHistory.find(planet => 
       planet.name === trimmedName && planet.id !== renamingPlanet.id
     );
     if (existingPlanet) {
-      setRenameError('A planet with this name already exists. Please choose a different name.');
+      setRenameError('A planet with this name already exists.');
       return;
     }
 
-    const updatedHistory = planetHistory.map(planet =>
-      planet.id === renamingPlanet.id
-        ? { ...planet, name: trimmedName }
-        : planet
-    );
-    setPlanetHistory(updatedHistory);
-    localStorage.setItem('planetHistory', JSON.stringify(updatedHistory));
+    renamePlanet(renamingPlanet.id, trimmedName);
+    
+    // Refresh UI
+    const history = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    setPlanetHistory(history);
     setRenamingPlanet(null);
     setNewName("");
     setRenameError("");

@@ -7,6 +7,7 @@ import CenterPanel from './CenterPanel';
 import RightPanel from './RightPanel';
 import { uploadSingleFile, uploadBatchFiles } from '../../services/ingestionService';
 import { submitQuery } from '../../services/queryService';
+import { getSessionId, createNewPlanet, switchToPlanet, deletePlanet, renamePlanet } from '../../services/sessionService';
 
 export default function Dashboard() {
   const location = useLocation();
@@ -65,19 +66,19 @@ export default function Dashboard() {
     }
   }, [location.state]);
 
-  // Save planet history in real-time when messages or sources change
+  // Save planet history with sessionId
   useEffect(() => {
     if (messages.length > 0) {
       const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
       const planetData = {
         id: currentChatId || Date.now(),
+        sessionId: getSessionId(), // ADD THIS LINE
         name: pageName,
         messages: messages,
         timestamp: new Date().toISOString(),
         sources: sources.length,
       };
 
-      // Update existing planet or add new one
       const existingIndex = planetHistory.findIndex(p => p.id === planetData.id);
       if (existingIndex >= 0) {
         planetHistory[existingIndex] = planetData;
@@ -85,7 +86,6 @@ export default function Dashboard() {
         planetHistory.unshift(planetData); // Add to beginning
       }
 
-      // Keep only last 20 planets
       const trimmedHistory = planetHistory.slice(0, 20);
 
       localStorage.setItem('planetHistory', JSON.stringify(trimmedHistory));

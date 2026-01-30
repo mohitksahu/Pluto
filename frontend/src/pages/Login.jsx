@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import GradientText from '../components/GradientText';
-import "../styles/components/Login.css";
+import "../styles/components/login.css";
 
 export default function Login() {
   const navigate = useNavigate();

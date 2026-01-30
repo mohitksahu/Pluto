@@ -34,3 +34,7 @@ class GraphState(TypedDict, total=False):
     processing_time: float
     model_used: Optional[str]
     timestamp: Optional[str]
+
+    # Session management (for multi-user isolation)
+    session_id: Optional[str]        # Unique session identifier for context isolation
+    conversation_history: List[Dict] # Previous conversation turns for context

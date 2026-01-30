@@ -4,6 +4,7 @@ Singleton pattern to prevent multiple model loads
 """
 import logging
 import os
+import threading
 from typing import List, Dict, Any, Optional
 from llama_cpp import Llama
 from app.config import settings
@@ -15,12 +16,16 @@ class LlamaReasoner:
     
     _instance = None
     _llm = None
+    _lock = threading.Lock()  # Thread-safe singleton
     
     def __new__(cls, model_path: Optional[str] = None):
-        """Singleton pattern: only one instance of LlamaReasoner"""
+        """Thread-safe singleton pattern: only one instance of LlamaReasoner"""
         if cls._instance is None:
-            cls._instance = super(LlamaReasoner, cls).__new__(cls)
-            cls._instance._initialized = False
+            with cls._lock:
+                # Double-check locking pattern
+                if cls._instance is None:
+                    cls._instance = super(LlamaReasoner, cls).__new__(cls)
+                    cls._instance._initialized = False
         return cls._instance
 
     def __init__(self, model_path: Optional[str] = None):
@@ -29,7 +34,7 @@ class LlamaReasoner:
             return
             
         # Use the exact absolute path to the GGUF model file in the snapshot folder
-        model_path = model_path or r"F:\Pluto\data\models\models--bartowski--Llama-3.2-1B-Instruct-GGUF\snapshots\067b946cf014b7c697f3654f621d577a3e3afd1c\Llama-3.2-1B-Instruct-Q4_K_M.gguf"
+        model_path = model_path or str(settings.models_dir / "models--bartowski--Llama-3.2-1B-Instruct-GGUF" / "snapshots" / "067b946cf014b7c697f3654f621d577a3e3afd1c" / "Llama-3.2-1B-Instruct-Q4_K_M.gguf")
         
         self.model_path = model_path
         self.n_ctx = settings.llama_cpp_n_ctx
@@ -41,7 +46,10 @@ class LlamaReasoner:
         
         # Load model only once
         if LlamaReasoner._llm is None:
-            self._load_model()
+            with LlamaReasoner._lock:
+                # Double-check locking for model load
+                if LlamaReasoner._llm is None:
+                    self._load_model()
         else:
             logger.info("Using existing Llama model instance (singleton)")
             

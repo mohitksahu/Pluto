@@ -1,83 +1,75 @@
 from app.retrieval.orchestrator import RetrievalOrchestrator
 from app.retrieval.strategies.multimodal_strategy import multimodal_retrieve
+from app.retrieval.query.multi_query_generator import generate_multi_queries
+from app.reasoning.llm.llama_reasoner import LlamaReasoner
 from app.graph.state import GraphState
 from app.utils.logging_utils import safe_text
 import logging
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
 
 class RetrievalNode:
     """Node B: The Librarian (Retrieval - Modality-Agnostic)"""
-    def __init__(self):
-        self.orchestrator = RetrievalOrchestrator()
-
-    async def run(self, state: GraphState) -> GraphState:
-        # MODALITY-AGNOSTIC RETRIEVAL: Accept ALL evidence regardless of modality
-        # No intent classification, no filtering - let the LLM see everything
-        
-        query = state.get('query', '')
-        if not query:
-            logger.warning("No query provided, skipping retrieval")
-            state['retrieved_documents'] = []
-            return state
-        
-        # NOTE: Topic/concept filtering is now handled by the compatibility_gate node
-        # This node focuses purely on retrieval - no filtering applied
-        
-        expanded_queries = state.get('expanded_queries', [])
-        logger.info(f"[RETRIEVAL] Retrieving for {len(expanded_queries)} queries: {expanded_queries}")
-        
-        all_results = []
-        modality_counts = {}
-        
-        for q in expanded_queries:
-            results = await multimodal_retrieve(q, self.orchestrator)
-            logger.info(f"  Query '{q}': {len(results)} documents retrieved")
-            
-            if results:
-                for i, r in enumerate(results[:2]):  # Log first 2 per query
-                    safe_content = safe_text(r.get('content', ''), max_length=80)
-                    modality = r.get('modality', 'unknown')
-                    modality_counts[modality] = modality_counts.get(modality, 0) + 1
-                    logger.info(f"    Doc {i+1}: score={r.get('score', 0):.3f}, modality={modality}, content={safe_content}...")
-            
-            all_results.extend(results)
-        
-        # FIX 2: DEDUPLICATE by chunk_id or content hash BEFORE reranking
-        deduplicated_results = self._deduplicate_chunks(all_results)
-        logger.info(f"[RETRIEVAL] Deduplication: {len(all_results)} -> {len(deduplicated_results)} documents")
-        
-        # Log modality distribution (for observability)
-        logger.info(f"[RETRIEVAL] Total retrieved: {len(deduplicated_results)} documents")
-        logger.info(f"[RETRIEVAL] Modality distribution: {modality_counts}")
-        logger.info(f"[RETRIEVAL] NO FILTERING APPLIED - All modalities passed to evidence evaluation")
-        
-        # Update state with deduplicated results
-        state['retrieved_documents'] = deduplicated_results
-        
-        return state
+    def __init__(self, orchestrator):
+        self.orchestrator = orchestrator
+        self.executor = ThreadPoolExecutor(max_workers=4)  # Parallel queries
+        self.llama_client = LlamaReasoner()  # Initialize LlamaReasoner for query generation
     
-    def _deduplicate_chunks(self, results: list) -> list:
-        """Remove duplicate chunks by chunk_id or content hash."""
+    async def run(self, state: GraphState) -> GraphState:
+        """Parallel multi-query retrieval"""
+        query = state["query"]
+        session_id = state.get("session_id", "default")
+        top_k = state.get("top_k", 10)
+        
+        # Generate multiple queries using the function
+        queries = await generate_multi_queries(query, self.llama_client)
+        
+        # Execute queries in parallel
+        logger.info(f"Executing {len(queries)} queries in parallel")
+        
+        loop = asyncio.get_event_loop()
+        tasks = [
+            loop.run_in_executor(
+                self.executor,
+                self.orchestrator.vector_store.query,
+                q,
+                session_id,
+                top_k
+            )
+            for q in queries
+        ]
+        
+        # Wait for all queries to complete
+        results_list = await asyncio.gather(*tasks)
+        
+        # Merge and deduplicate
+        all_results = []
         seen_ids = set()
-        seen_content_hashes = set()
-        unique_results = []
         
-        for result in results:
-            # Try deduplication by chunk_id first
-            chunk_id = result.get('id') or result.get('chunk_id')
-            if chunk_id:
-                if chunk_id in seen_ids:
-                    continue
-                seen_ids.add(chunk_id)
-                unique_results.append(result)
-            else:
-                # Fallback: deduplicate by content hash
-                content = result.get('content', '')
-                content_hash = hash(content[:200])  # Hash first 200 chars
-                if content_hash in seen_content_hashes:
-                    continue
-                seen_content_hashes.add(content_hash)
-                unique_results.append(result)
+        for results in results_list:
+            documents = results.get('documents', [])
+            ids = results.get('ids', [])
+            metadatas = results.get('metadatas', [])
+            distances = results.get('distances', [])
+            
+            for i in range(len(documents)):
+                doc_id = ids[i] if i < len(ids) else f'doc_{i}'
+                
+                if doc_id not in seen_ids:
+                    seen_ids.add(doc_id)
+                    all_results.append({
+                        'id': doc_id,
+                        'content': documents[i],
+                        'metadata': metadatas[i] if i < len(metadatas) else {},
+                        'score': 1.0 - distances[i] if i < len(distances) else 0.0,
+                        'modality': metadatas[i].get('modality', 'text') if i < len(metadatas) else 'text'
+                    })
         
-        return unique_results
+        # Sort by score and limit
+        all_results.sort(key=lambda x: x['score'], reverse=True)
+        state["retrieved_documents"] = all_results[:top_k]
+        
+        logger.info(f"Retrieved {len(state['retrieved_documents'])} unique documents")
+        return state

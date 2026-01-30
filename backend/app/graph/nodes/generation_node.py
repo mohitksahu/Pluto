@@ -16,12 +16,13 @@ class GenerationNode:
             retrieved_docs = state.get('retrieved_documents', [])
             is_conflicting = state.get('is_conflicting', False)
             conflicts = state.get('conflicts', [])
+            conversation_history = state.get('conversation_history', [])
             
             # Check if we should use conflict-aware prompt
             if is_conflicting and conflicts:
-                prompt = self._build_conflict_aware_prompt(retrieved_docs, query, conflicts)
+                prompt = self._build_conflict_aware_prompt(retrieved_docs, query, conflicts, conversation_history)
             else:
-                prompt = self._build_plain_text_prompt(retrieved_docs, query)
+                prompt = self._build_plain_text_prompt(retrieved_docs, query, conversation_history)
             
             # Call LLM EXACTLY ONCE with strict parameters
             # Add stop tokens to prevent repetition
@@ -55,11 +56,22 @@ class GenerationNode:
             state['status'] = 'error'
             return state
 
-    def _build_plain_text_prompt(self, retrieved_docs: list, query: str) -> str:
+    def _build_plain_text_prompt(self, retrieved_docs: list, query: str, conversation_history: list = None) -> str:
         """
         Build simple plain text prompt for LLaMA.
         LLaMA outputs PLAIN TEXT answer - NO JSON, NO metadata, NO sources.
+        Includes conversation history for follow-up questions.
         """
+        # Build conversation context if history exists
+        conversation_context = ""
+        if conversation_history and len(conversation_history) > 0:
+            conversation_context = "Previous Conversation:\n"
+            for turn in conversation_history[-3:]:  # Last 3 turns only
+                user_q = turn.get('user_query', '')
+                system_resp = turn.get('system_response', '')[:200]  # First 200 chars
+                conversation_context += f"User: {user_q}\nAssistant: {system_resp}\n\n"
+            conversation_context += "---\n\n"
+        
         # Build evidence context - combine ALL evidence into ONE string
         evidence_parts = []
         for idx, doc in enumerate(retrieved_docs[:5], 1):  # Top 5 docs
@@ -79,7 +91,7 @@ Do NOT repeat sentences.
 Do NOT output JSON or lists.
 Do NOT mention sources or files.
 
-Evidence:
+{conversation_context}Evidence:
 {evidence_context if has_evidence else 'No evidence available.'}
 
 User Question: {query}
@@ -88,11 +100,22 @@ Answer (plain text only, no repetition):"""
         
         return prompt
     
-    def _build_conflict_aware_prompt(self, retrieved_docs: list, query: str, conflicts: list) -> str:
+    def _build_conflict_aware_prompt(self, retrieved_docs: list, query: str, conflicts: list, conversation_history: list = None) -> str:
         """
         Build conflict-aware prompt when contradictions are detected.
         Presents both sides and acknowledges uncertainty.
+        Includes conversation history for context.
         """
+        # Build conversation context if history exists
+        conversation_context = ""
+        if conversation_history and len(conversation_history) > 0:
+            conversation_context = "Previous Conversation:\n"
+            for turn in conversation_history[-3:]:  # Last 3 turns only
+                user_q = turn.get('user_query', '')
+                system_resp = turn.get('system_response', '')[:200]  # First 200 chars
+                conversation_context += f"User: {user_q}\nAssistant: {system_resp}\n\n"
+            conversation_context += "---\n\n"
+        
         # Build evidence context - label conflicting sources
         evidence_parts = []
         for idx, doc in enumerate(retrieved_docs[:5], 1):
@@ -112,7 +135,7 @@ Answer (plain text only, no repetition):"""
 The evidence contains CONFLICTING information:
 {conflict_summary}
 
-Evidence from multiple sources:
+{conversation_context}Evidence from multiple sources:
 {evidence_context}
 
 User Question: {query}

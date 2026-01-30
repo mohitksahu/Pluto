@@ -34,12 +34,12 @@ async def generate_multi_queries(query: str, llama_client) -> List[str]:
         logger.warning(f"[MULTI-QUERY] Failed to check KB status: {e} - proceeding with generation")
 
     try:
-        prompt = f"""Given this user question, generate 2 alternative ways to phrase the same question. The goal is to retrieve relevant documents from different perspectives.
+        prompt = f"""Generate 2 alternative phrasings of this question. Only output the questions, nothing else.
 
-Original question: {query}
+Question: {query}
 
-Generate 2 alternative phrasings (one per line):
-1."""
+1.
+2."""
 
         # Run in thread pool since llama_client.generate_response is sync
         loop = asyncio.get_event_loop()
@@ -47,24 +47,36 @@ Generate 2 alternative phrasings (one per line):
             None,
             llama_client.generate_response,
             prompt,
-            150  # max_tokens
+            100  # Reduced tokens
         )
 
-        # Parse response
-        lines = response.strip().split('\n')
+        # Parse response - extract only actual questions
+        lines = [line.strip() for line in response.strip().split('\n') if line.strip()]
         alternative_queries = []
 
         for line in lines:
-            # Clean up numbered lists
+            # Skip meta-text like "Here are", "Alternative", etc.
+            skip_phrases = ['here are', 'alternative', 'phrasings', 'following', 'rephrase']
+            if any(phrase in line.lower() for phrase in skip_phrases):
+                continue
+            
+            # Remove numbering and formatting
             cleaned = line.strip()
-            if cleaned and len(cleaned) > 10:  # Filter out too-short fragments
-                # Remove numbering if present
+            if cleaned and len(cleaned) > 10:  # Must be substantial
+                # Remove leading numbers and dots
                 if cleaned[0].isdigit() and '.' in cleaned[:3]:
                     cleaned = cleaned.split('.', 1)[1].strip()
-                alternative_queries.append(cleaned)
+                
+                # Remove markdown formatting
+                cleaned = cleaned.replace('**', '').replace('*', '')
+                
+                if cleaned and not any(phrase in cleaned.lower() for phrase in skip_phrases):
+                    alternative_queries.append(cleaned)
 
-        # Always include original query
-        all_queries = [query] + alternative_queries[:2]  # Limit to 3 total
+        # Always include original query first
+        all_queries = [query]
+        if alternative_queries:
+            all_queries.extend(alternative_queries[:2])  # Add up to 2 alternatives
 
         logger.info(f"Generated {len(all_queries)} query variations")
         return all_queries

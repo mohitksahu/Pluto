@@ -83,7 +83,17 @@ class IngestionService:
 
             # Handle different extraction result formats
             # Processors now return pre-chunked data with embeddings
-            if isinstance(extraction_result, list) and extraction_result:
+            if isinstance(extraction_result, list):
+                # Handle empty list case
+                if not extraction_result:
+                    logger.warning(f"Empty extraction result for {file_path}")
+                    return {
+                        'status': 'error',
+                        'message': 'No content could be extracted from the file',
+                        'file_path': str(file_path),
+                        'chunks': []
+                    }
+                
                 # Check if this is a pre-chunked result (Audio, Image, or long Text)
                 first_item = extraction_result[0]
                 

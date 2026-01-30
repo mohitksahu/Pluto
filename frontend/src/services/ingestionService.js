@@ -1,5 +1,6 @@
 import api from './apiClient';
 import axios from 'axios';
+import { getSessionId } from './sessionService';
 
 /**
  * Upload a single file for ingestion
@@ -29,7 +30,14 @@ export const uploadSingleFile = async (file, options = {}) => {
       timeout: api.defaults.timeout,
     });
 
-    const response = await uploadApi.post('/ingest/file', formData);
+    // Add session ID header
+    const sessionId = getSessionId();
+
+    const response = await uploadApi.post('/ingest/file', formData, {
+      headers: {
+        'X-Session-ID': sessionId
+      }
+    });
     return response.data;
   } catch (error) {
     console.error('File upload failed:', error);
@@ -68,7 +76,14 @@ export const uploadBatchFiles = async (files, options = {}) => {
       timeout: api.defaults.timeout,
     });
 
-    const response = await uploadApi.post('/ingest/batch', formData);
+    // Add session ID header
+    const sessionId = getSessionId();
+
+    const response = await uploadApi.post('/ingest/batch', formData, {
+      headers: {
+        'X-Session-ID': sessionId
+      }
+    });
     return response.data;
   } catch (error) {
     console.error('Batch upload failed:', error);

@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QueryInput from '../components/query/QueryInput';
 import ModalityFilter from '../components/query/ModalityFilter';
+import ChatHistory from '../components/query/ChatHistory';
+import SessionManager from '../components/system/SessionManager';
 import { submitQuery } from '../services/queryService';
+import { switchToPlanet } from '../services/sessionService';
 
 function Query() {
   const [query, setQuery] = useState('');
@@ -42,10 +45,21 @@ function Query() {
     }
   };
 
+  const handlePlanetClick = (planet) => {
+    switchToPlanet(planet.id); // Sets active session
+    navigate("/dashboard", { state: { loadPlanet: planet } });
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg-color,#000000)] text-[var(--text-color,#ffffff)] p-4 py-8">
       <div className="max-w-4xl mx-auto">
         <h1 className="text-3xl font-bold text-[var(--text-color,#ffffff)] mb-6">Query the System</h1>
+        
+        {/* Session Manager */}
+        <SessionManager />
+        
+        {/* Chat History */}
+        <ChatHistory />
         
         {error && (
           <div className="bg-red-500/10 border border-red-500 text-red-500 px-4 py-3 rounded mb-4">

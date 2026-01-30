@@ -3,11 +3,14 @@ Query API endpoints
 """
 import logging
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Header
 from pydantic import BaseModel
+from fastapi.responses import StreamingResponse
+import json
 
 from app.graph.graph_builder import GraphBuilder
 from app.graph.state import GraphState
+from app.storage.chat_store import ChatHistoryManager
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +19,9 @@ router = APIRouter()
 # Initialize graph
 graph_builder = GraphBuilder()
 graph = graph_builder.build_graph()
+
+# Initialize chat history manager
+chat_history = ChatHistoryManager()
 
 
 class QueryRequest(BaseModel):
@@ -53,7 +59,10 @@ class QueryResponse(BaseModel):
 
 
 @router.post("/", response_model=QueryResponse)
-async def query_documents(request: QueryRequest) -> QueryResponse:
+async def query_documents(
+    request: QueryRequest,
+    session_id: str = Header("default", alias="X-Session-ID")  # ADD THIS LINE
+) -> QueryResponse:
     """
     Query the multimodal RAG system
 
@@ -61,10 +70,18 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
     - **user_id**: Optional user identifier
     """
     try:
-        logger.info(f"Processing query: {request.query[:50]}...")
+        logger.info(f"Processing query: {request.query[:50]}... [session={session_id}]")
+
+        # Load conversation history for context
+        conversation_history = await chat_history.get_history(session_id, max_turns=5)
+        logger.info(f"Loaded {len(conversation_history)} previous turns for session {session_id}")
 
         # Initialize graph state (dict for TypedDict)
-        initial_state = {"query": request.query}
+        initial_state = {
+            "query": request.query,
+            "session_id": session_id,
+            "conversation_history": conversation_history
+        }
 
         # Run the async graph
         final_state = await graph.ainvoke(initial_state)
@@ -161,6 +178,18 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
         logger.info(f"Evidence grade: {global_confidence:.3f}, Conflicts: {len(conflicts)}, Is conflicting: {is_conflicting}")
         logger.info(f"Per-source confidence: {confidence_per_source}")
 
+        # Save conversation turn to history
+        await chat_history.save_turn(
+            session_id=session_id,
+            user_query=request.query,
+            system_response=plain_text_answer,
+            cited_sources=unique_sources,
+            confidence_score=global_confidence,
+            is_conflicting=is_conflicting,
+            conflicts=conflicts
+        )
+        logger.info(f"Saved conversation turn for session {session_id}")
+
         return QueryResponse(
             query=request.query,
             response=plain_text_answer,
@@ -186,3 +215,46 @@ async def query_documents(request: QueryRequest) -> QueryResponse:
 async def query_health():
     """Health check for query endpoint"""
     return {"status": "healthy", "service": "query"}
+
+
+@router.post("/stream")
+async def query_stream(
+    request: QueryRequest,
+    session_id: str = Header("default", alias="X-Session-ID")
+):
+    """Stream response chunks for better UX with long queries"""
+    
+    async def generate():
+        # Load history
+        conversation_history = await chat_history.get_history(session_id, max_turns=5)
+        
+        # Initialize state
+        initial_state = {
+            "query": request.query,
+            "session_id": session_id,
+            "conversation_history": conversation_history
+        }
+        
+        # Stream progress updates
+        yield json.dumps({"event": "started", "message": "Processing query..."}) + "\n"
+        
+        # Run graph
+        final_state = await graph.ainvoke(initial_state)
+        
+        # Stream retrieval results
+        retrieved_docs = final_state.get("retrieved_documents", [])
+        yield json.dumps({
+            "event": "retrieved",
+            "count": len(retrieved_docs),
+            "documents": [{"id": d['id'], "score": d['score']} for d in retrieved_docs]
+        }) + "\n"
+        
+        # Stream final response
+        response = final_state.get("final_response", "")
+        yield json.dumps({
+            "event": "complete",
+            "response": response,
+            "confidence": final_state.get("evidence_score", 0.0)
+        }) + "\n"
+    
+    return StreamingResponse(generate(), media_type="application/x-ndjson")

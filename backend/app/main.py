@@ -26,6 +26,7 @@ from rich.logging import RichHandler
 from rich.table import Table
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, HTMLResponse, FileResponse
 
@@ -218,7 +219,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    max_age=3600,  # Cache preflight requests for 1 hour
 )
+
+# Enable GZIP compression for responses > 1KB
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 @app.get("/health")

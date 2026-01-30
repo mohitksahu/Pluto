@@ -5,7 +5,7 @@ import logging
 from typing import List, Dict, Any, Optional
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
-from qdrant_client.http.exceptions import UnexpectedResponse
+import requests
 
 from app.config import settings
 
@@ -13,27 +13,40 @@ logger = logging.getLogger(__name__)
 
 
 class QdrantClientWrapper:
-    """Qdrant client wrapper for managing vector collections with Named Vectors"""
-
+    """Qdrant client with connection pooling"""
+    
+    _instance = None
+    _client = None
+    
+    def __new__(cls):
+        """Singleton pattern for connection reuse"""
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+    
     def __init__(self):
-        self.client = None
-        self._initialize_client()
-
-    def _initialize_client(self):
-        """Initialize Qdrant client"""
-        try:
-            logger.info(f"Initializing Qdrant client at {settings.qdrant_host}:{settings.qdrant_port}")
-            self.client = QdrantClient(
+        if self._client is None:
+            self._client = QdrantClient(
                 host=settings.qdrant_host,
-                port=settings.qdrant_port
+                port=settings.qdrant_port,
+                timeout=30.0,
+                prefer_grpc=False  # Use HTTP for better compatibility
             )
-
-            # Test connection
-            self.client.get_collections()
-            logger.info("Qdrant client initialized successfully")
+            logger.info("Qdrant client initialized")
+    
+    @property
+    def client(self):
+        """Get the shared client instance"""
+        return self._client
+    
+    def health_check(self) -> bool:
+        """Check Qdrant connection health"""
+        try:
+            self._client.get_collections()
+            return True
         except Exception as e:
-            logger.error(f"Failed to initialize Qdrant: {e}")
-            raise
+            logger.error(f"Qdrant health check failed: {e}")
+            return False
 
     def create_collection(self):
         """Create collection with Named Vectors for multimodal support"""

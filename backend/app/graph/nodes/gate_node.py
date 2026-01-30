@@ -73,14 +73,29 @@ Respond with exactly YES or NO."""
 
             logger.info(f"[GATE] Checking Query Topic: '{query_topic}' against Doc Topics: {doc_topics}")
 
-            # RULE 1: Direct Concept Match (Highest Priority)
-            # If the user asks about 'photosynthesis' and 'photosynthesis' is a concept in our PDF...
+            # RULE 1: Direct Concept Match (Highest Priority - MOST LENIENT)
+            # If ANY query concept appears in KB concepts, allow the query
+            # This handles cases like "work done" matching "work" in KB
             for concept in query_concepts:
-                if concept in doc_concepts or concept in "".join(doc_topics):
-                    logger.info(f"[GATE] Direct concept match: {concept}")
-                    state["is_allowed"] = True
-                    state["gate_reason"] = f"concept_match: {concept}"
-                    return state
+                # Check exact match or if concept is substring of any KB concept
+                for kb_concept in doc_concepts:
+                    if concept in kb_concept or kb_concept in concept:
+                        logger.info(f"[GATE] Direct concept match: '{concept}' <-> '{kb_concept}'")
+                        state["is_allowed"] = True
+                        state["gate_reason"] = f"concept_match: {concept}"
+                        logger.info("[GATE] Query allowed - routing to retrieval")
+                        return state
+            
+            # Also check if query concepts appear in topic strings
+            # (e.g., "work" concept matches "Work and Energy" topic)
+            for concept in query_concepts:
+                for doc_t in doc_topics:
+                    if concept in doc_t.lower():
+                        logger.info(f"[GATE] Concept found in topic: '{concept}' in '{doc_t}'")
+                        state["is_allowed"] = True
+                        state["gate_reason"] = f"concept_in_topic: {concept}"
+                        logger.info("[GATE] Query allowed - routing to retrieval")
+                        return state
 
             # RULE 2: Fuzzy Topic Match
             # Does 'Biology' relate to 'Photosynthesis Key Concepts'?
@@ -90,6 +105,7 @@ Respond with exactly YES or NO."""
                     logger.info(f"[GATE] Fuzzy topic match: {query_topic} <-> {doc_t}")
                     state["is_allowed"] = True
                     state["gate_reason"] = f"fuzzy_topic_match: {query_topic} <-> {doc_t}"
+                    logger.info("[GATE] Query allowed - routing to retrieval")
                     return state
 
             # RULE 3: Semantic Fallback (Smartest)
@@ -99,12 +115,13 @@ Respond with exactly YES or NO."""
                 logger.info(f"[GATE] Semantic match confirmed by LLM.")
                 state["is_allowed"] = True
                 state["gate_reason"] = "semantic_match_llm"
+                logger.info("[GATE] Query allowed - routing to retrieval")
                 return state
 
             # RULE 4: Refusal
-            logger.warning("[GATE] No match found. Blocking.")
+            logger.warning(f"[GATE] Query refused: no_match: query topic '{query_topic}' and concepts {query_concepts} not found in knowledge base topics {doc_topics} or concepts {doc_concepts[:20]}...")
             state["is_allowed"] = False
-            state["gate_reason"] = "no_match"
+            state["gate_reason"] = f"no_match: query topic '{query_topic}' and concepts {query_concepts} not found in knowledge base topics {doc_topics} or concepts {doc_concepts}"
             state["refusal_explanation"] = f"Your question about '{query_topic}' is not covered by the uploaded documents."
             state["is_out_of_scope"] = True
             return state

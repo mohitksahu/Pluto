@@ -18,8 +18,8 @@ faster-whisper>=1.0.0
 opencv-python<4.10.0
 
 # LLM and Embeddings (C++-powered engines, ONNX for CLIP)
-# Ensure these are installed with CUDA flags manually as well
-llama-cpp-python>=0.3.0
+# llama-cpp-python installed separately in Dockerfile with prebuilt wheels
+# llama-cpp-python>=0.3.0
 fastembed-gpu>=0.3.0
 
 # Vector Database

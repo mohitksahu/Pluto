@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getSessionId } from './sessionService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
@@ -13,6 +14,10 @@ const api = axios.create({
 // Request interceptor
 api.interceptors.request.use(
   (config) => {
+    // Add session ID to all requests
+    const sessionId = getSessionId();
+    config.headers['X-Session-ID'] = sessionId;
+    
     // You can add auth tokens here if needed
     // const token = localStorage.getItem('token');
     // if (token) {

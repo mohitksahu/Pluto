@@ -4,7 +4,7 @@ Ingestion API endpoints
 import logging
 from pathlib import Path
 from typing import List, Dict, Any
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks, Header
 from fastapi.responses import JSONResponse
 
 from app.ingestion.orchestrator import IngestionOrchestrator
@@ -23,6 +23,7 @@ metadata_extractor = MetadataExtractor()
 async def ingest_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    session_id: str = Header("default", alias="X-Session-ID"),  # ADD THIS LINE
     chunking_strategy: str = Form("character", description="Chunking strategy: character, sentence, or page"),
     chunk_size: int = Form(235, description="Size of each chunk (default 235 for CLIP limit)"),
     chunk_overlap: int = Form(30, description="Overlap between chunks (default 30 chars)")
@@ -59,6 +60,7 @@ async def ingest_file(
         # Process file and store in vector database using orchestrator
         result = ingestion_orchestrator.ingest_and_store(
             temp_path,
+            session_id=session_id,  # ADD THIS LINE
             chunking_strategy=chunking_strategy,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap

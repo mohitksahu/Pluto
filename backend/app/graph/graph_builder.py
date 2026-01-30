@@ -17,6 +17,7 @@ from app.graph.nodes.evidence_grader_node import evidence_grader
 from app.graph.nodes.conflict_detector_node import conflict_detector
 from app.graph.nodes.generation_node import GenerationNode
 from app.graph.nodes.refusal_node import RefusalNode
+from app.retrieval.orchestrator import RetrievalOrchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,13 @@ class GraphBuilder:
 
     def _initialize_nodes(self):
         """Initialize all graph nodes"""
+        # Create shared orchestrator for retrieval
+        retrieval_orchestrator = RetrievalOrchestrator()
+        
         self.nodes = {
             "query_analysis": QueryAnalysisNode(),
             "compatibility_gate": compatibility_gate,  # Topic-Concept compatibility check
-            "retrieval": RetrievalNode(),
+            "retrieval": RetrievalNode(retrieval_orchestrator),  # Pass orchestrator
             "evidence_grader": evidence_grader,  # GPU-accelerated evidence grading
             "conflict_detector": conflict_detector,  # GPU-accelerated conflict detection
             "evidence_evaluation": EvidenceEvaluationNode(),  # Legacy confidence scoring
