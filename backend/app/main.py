@@ -112,6 +112,31 @@ async def lifespan(app: FastAPI):
         reasoner = OllamaReasoner()
         console.print(f"[dim]   • Ollama ready: {settings.ollama_model}[/dim]")
         
+        # 4. Check Ollama Vision Models
+        console.print("[dim]   • Checking vision models...[/dim]")
+        try:
+            import requests
+            response = requests.get(f"{settings.ollama_host}/api/tags", timeout=5)
+            if response.status_code == 200:
+                models = [m['name'] for m in response.json().get('models', [])]
+                vision_models = ['llava', 'llava:7b', 'llava:latest', 'bakllava', 'bakllava:latest', 'llama3.2-vision', 'llama3.2-vision:latest']
+                available_vision = [m for m in models if any(v in m for v in ['llava', 'bakllava', 'vision'])]
+                
+                if available_vision:
+                    console.print(f"[dim]   • Vision models: {', '.join(available_vision)}[/dim]")
+                else:
+                    console.print("[yellow]   • Vision models: None found (image descriptions will use fallback)[/yellow]")
+                    console.print("[yellow]     Run: ollama pull llava[/yellow]")
+                
+                # Show all available models
+                other_models = [m for m in models if m not in available_vision and settings.ollama_model not in m]
+                if other_models:
+                    console.print(f"[dim]   • Other Ollama models: {', '.join(other_models[:5])}{'...' if len(other_models) > 5 else ''}[/dim]")
+            else:
+                console.print("[yellow]   • Vision models: Could not check[/yellow]")
+        except Exception as e:
+            console.print(f"[yellow]   • Vision models: Check failed ({e})[/yellow]")
+        
         console.print("[green][OK] All models ready![/green]")
         
     except Exception as e:

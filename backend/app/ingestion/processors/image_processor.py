@@ -112,12 +112,11 @@ class ImageProcessor(BaseProcessor):
                         f"{settings.ollama_host}/api/generate",
                         json={
                             "model": model,
-                            "prompt": "Describe this image concisely. Focus on: main subjects, visible text, colors, and key elements. Keep it under 100 words.",
+                            "prompt": "Describe this image in detail. Include any text, objects, people, animal, colors, and layout you observe.",
                             "images": [image_base64],
-                            "stream": False,
-                            "options": {"temperature": 0.3, "num_predict": 150}
+                            "stream": False
                         },
-                        timeout=30
+                        timeout=300  # Increased from 30 - LLaVA needs time to load initially
                     )
                     
                     if response.status_code == 200:
