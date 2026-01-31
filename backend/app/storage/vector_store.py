@@ -182,7 +182,7 @@ class VectorStore:
         score_threshold: float = None,
         filters: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Query the vector store"""
+        """Query a single vector space in the vector store"""
         try:
             # Build filter
             must_conditions = []
@@ -236,12 +236,138 @@ class VectorStore:
                 "documents": documents,
                 "metadatas": metadatas,
                 "scores": scores,
-                "distances": [1.0 - s for s in scores]
+                "distances": [1.0 - s for s in scores],
+                "vector_space": vector_name
             }
             
         except Exception as e:
             logger.error(f"[FAIL] Query failed: {e}")
             return {"status": "error", "message": str(e)}
+    
+    def query_multimodal(
+        self,
+        query_embedding: List[float],
+        session_id: Optional[str] = None,
+        vector_spaces: List[str] = None,
+        n_results: int = 10,
+        score_threshold: float = None,
+        filters: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Query across multiple vector spaces and merge results.
+        
+        This searches text_embedding, image_embedding, and audio_embedding
+        spaces and returns deduplicated, ranked results.
+        
+        Args:
+            query_embedding: The query vector (from CLIP text encoder)
+            session_id: Filter by session
+            vector_spaces: Which spaces to search. Defaults to all.
+            n_results: Total number of results to return
+            score_threshold: Minimum similarity score
+            filters: Additional payload filters
+            
+        Returns:
+            Merged and deduplicated results from all vector spaces
+        """
+        # Default to all vector spaces
+        if vector_spaces is None:
+            vector_spaces = ["text_embedding", "image_embedding", "audio_embedding"]
+        
+        all_results = []
+        seen_ids = set()
+        
+        logger.info(f"[MULTIMODAL SEARCH] Searching {len(vector_spaces)} vector spaces")
+        
+        for vector_space in vector_spaces:
+            try:
+                results = self.query(
+                    query_embedding=query_embedding,
+                    session_id=session_id,
+                    vector_name=vector_space,
+                    n_results=n_results,  # Get full count from each
+                    score_threshold=score_threshold,
+                    filters=filters
+                )
+                
+                if results.get('status') != 'success':
+                    continue
+                
+                # Add results with vector space info
+                for idx in range(len(results.get('ids', []))):
+                    doc_id = results['ids'][idx]
+                    
+                    # Deduplicate by ID (same document may match in multiple spaces)
+                    if doc_id in seen_ids:
+                        # Update score if this space gives higher score
+                        for r in all_results:
+                            if r['id'] == doc_id:
+                                new_score = results['scores'][idx]
+                                if new_score > r['score']:
+                                    r['score'] = new_score
+                                    r['matched_vector_space'] = vector_space
+                                # Track all spaces this document matched
+                                r['matched_spaces'].append(vector_space)
+                                break
+                        continue
+                    
+                    seen_ids.add(doc_id)
+                    
+                    all_results.append({
+                        'id': doc_id,
+                        'content': results['documents'][idx],
+                        'metadata': results['metadatas'][idx],
+                        'score': results['scores'][idx],
+                        'matched_vector_space': vector_space,
+                        'matched_spaces': [vector_space]
+                    })
+                    
+            except Exception as e:
+                logger.warning(f"[WARN] Query failed for {vector_space}: {e}")
+                continue
+        
+        if not all_results:
+            return {
+                "status": "success",
+                "ids": [],
+                "documents": [],
+                "metadatas": [],
+                "scores": [],
+                "distances": [],
+                "searched_spaces": vector_spaces,
+                "total_results": 0
+            }
+        
+        # Sort by score (highest first)
+        all_results.sort(key=lambda x: x['score'], reverse=True)
+        
+        # Limit to n_results
+        all_results = all_results[:n_results]
+        
+        # Format output
+        ids = [r['id'] for r in all_results]
+        documents = [r['content'] for r in all_results]
+        metadatas = []
+        scores = [r['score'] for r in all_results]
+        
+        for r in all_results:
+            meta = r['metadata'].copy()
+            meta['matched_vector_space'] = r['matched_vector_space']
+            meta['matched_spaces'] = r['matched_spaces']
+            metadatas.append(meta)
+        
+        logger.info(f"[MULTIMODAL SEARCH] Found {len(ids)} unique results across {vector_spaces}")
+        
+        return {
+            "status": "success",
+            "ids": ids,
+            "documents": documents,
+            "metadatas": metadatas,
+            "scores": scores,
+            "distances": [1.0 - s for s in scores],
+            "searched_spaces": vector_spaces,
+            "total_results": len(ids)
+        }
     
     def delete_by_session(self, session_id: str) -> Dict[str, Any]:
         """Delete all documents for a session"""

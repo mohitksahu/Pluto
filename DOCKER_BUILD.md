@@ -208,3 +208,17 @@ PS F:\Pluto> cd f:\Pluto
 # Initialize the vector store collection
 >> docker exec -it pluto-backend python -c "from app.storage.qdrant.client import QdrantClientWrapper; client = QdrantClientWrapper(); client.create_collection(); print('Collection created successfully!')"
 Collection created successfully!
+
+
+# Terminal 1: Make sure Ollama is running
+ollama serve
+
+# Terminal 2: Pull the model
+ollama pull llama3.2:1b
+
+# Terminal 3: Initialize system
+cd F:\Pluto\backend
+python scripts/init_system.py
+
+# Terminal 3: Start backend
+uvicorn app.main:app --host 0.0.0.0 --port 8000

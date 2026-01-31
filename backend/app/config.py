@@ -9,6 +9,11 @@ from pydantic_settings import BaseSettings
 from pydantic import Field
 
 
+def get_path(env_var: str, default: str) -> Path:
+    """Get path from environment variable or default"""
+    return Path(os.getenv(env_var, default))
+
+
 class Settings(BaseSettings):
     """Application settings with VRAM-optimized defaults for RTX 3050 6GB"""
 
@@ -17,20 +22,20 @@ class Settings(BaseSettings):
     # ===========================================
     app_name: str = "Multimodal RAG System"
     app_version: str = "2.0.0"
-    debug: bool = True
+    debug: bool = Field(default=True, env="DEBUG")
     host: str = "0.0.0.0"
     port: int = 8000
-    log_level: str = "INFO"
+    log_level: str = Field(default="INFO", env="LOG_LEVEL")
 
     # ===========================================
-    # PATH SETTINGS
+    # PATH SETTINGS (Docker compatible)
     # ===========================================
-    base_dir: Path = Path("F:/Pluto")
-    data_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data"))
-    models_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data/models"))
-    upload_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data/uploads"))
-    log_file_path: Path = Field(default_factory=lambda: Path("F:/Pluto/data/logs/app.log"))
-    chat_history_dir: Path = Field(default_factory=lambda: Path("F:/Pluto/data/chat_history"))
+    base_dir: Path = Field(default_factory=lambda: get_path("BASE_DIR", "/app"))
+    data_dir: Path = Field(default_factory=lambda: get_path("DATA_DIR", "/app/data"))
+    models_dir: Path = Field(default_factory=lambda: get_path("MODELS_DIR", "/app/data/models"))
+    upload_dir: Path = Field(default_factory=lambda: get_path("UPLOAD_DIR", "/app/data/uploads"))
+    log_file_path: Path = Field(default_factory=lambda: get_path("LOG_FILE_PATH", "/app/data/logs/app.log"))
+    chat_history_dir: Path = Field(default_factory=lambda: get_path("CHAT_HISTORY_DIR", "/app/data/chat_history"))
 
     # ===========================================
     # GPU / VRAM BUDGET (RTX 3050 6GB)

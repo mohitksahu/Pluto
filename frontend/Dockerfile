@@ -15,6 +15,9 @@ RUN npm ci
 # Copy application source
 COPY . .
 
+# Set environment variable for production API URL
+ENV VITE_API_URL=http://localhost:8000/api/v1
+
 # Build the application
 RUN npm run build
 
