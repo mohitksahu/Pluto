@@ -48,7 +48,7 @@ api.interceptors.response.use(
 
 // Health check endpoint
 export const checkHealth = async () => {
-  const response = await axios.get('http://localhost:8000/health');
+  const response = await axios.get(new URL("/health", new URL(API_BASE_URL, window.location.origin)).href);
   return response.data;
 };
 

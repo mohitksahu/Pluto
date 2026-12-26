@@ -4,6 +4,7 @@ Session management endpoints
 import logging
 from fastapi import APIRouter, HTTPException, Header
 from pydantic import BaseModel
+from qdrant_client import models
 
 from app.storage.vector_store import VectorStore
 from app.storage.chat_store import ChatHistoryManager
@@ -60,16 +61,22 @@ async def get_session_info(session_id: str = Header(..., alias="X-Session-ID")):
     - **session_id**: Session to query (from header)
     """
     try:
-        # Get knowledge catalog to count documents
-        catalog = vector_store.get_knowledge_catalog()
+        session_filter = models.Filter(must=[
+            models.FieldCondition(key="session_id", match=models.MatchValue(value=session_id))
+        ])
+        facets = vector_store.qdrant_client.facet(
+            collection_name=vector_store.collection_name,
+            key="document_topic", facet_filter=session_filter, limit=1000, exact=True
+        )
+        topics = [hit.value for hit in facets.hits]
         
         # Get chat history info
         history_info = await chat_history.get_session_info(session_id)
         
         return {
             "session_id": session_id,
-            "document_count": len(catalog.get("topics", [])),
-            "topics": catalog.get("topics", []),
+            "document_count": len(topics),
+            "topics": topics,
             "status": "active",
             "chat_history": {
                 "turn_count": history_info.get("turn_count", 0),

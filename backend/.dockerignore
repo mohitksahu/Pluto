@@ -48,3 +48,7 @@ docs/
 # OS
 .DS_Store
 Thumbs.db
+
+.env*
+.venv/
+data/

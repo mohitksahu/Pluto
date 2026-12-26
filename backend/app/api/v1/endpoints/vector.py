@@ -53,23 +53,21 @@ async def get_vector_store_stats() -> Dict[str, Any]:
     try:
         vector_store = VectorStore()
         
-        # Get basic stats (total count, collection name, embedding dimension)
-        basic_stats = vector_store.get_stats()
+        info = vector_store.get_collection_info()
+        if "error" in info:
+            raise RuntimeError(info["error"])
 
-        # For Qdrant, we can't easily get all documents with metadata like ChromaDB
-        # So we'll use the basic stats for now
-        modality_counts = {
-            "text": 0,  # TODO: Implement modality counting for Qdrant
-            "image": 0,
-            "audio": 0
-        }
-        
+        facets = vector_store.qdrant_client.facet(
+            collection_name=info["name"], key="modality", exact=True
+        )
+        modality_counts = {"text": 0, "image": 0, "audio": 0}
+        modality_counts.update({hit.value: hit.count for hit in facets.hits})
         stats = {
-            "total_documents": basic_stats.get('total_documents', 0),
+            "total_documents": info["points_count"],
             "modalities": modality_counts,
-            "collection": basic_stats.get('collection_name', 'unknown')
+            "collection": info["name"],
         }
-        
+
         logger.info(f"Vector store stats: {stats['total_documents']} total docs, {modality_counts}")
         return stats
 

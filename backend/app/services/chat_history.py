@@ -27,7 +27,7 @@ class ChatHistoryManager:
         if self._initialized:
             return
         
-        self.storage_dir = settings.data_dir / "chat_history"
+        self.storage_dir = settings.chat_history_dir
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self._initialized = True
         

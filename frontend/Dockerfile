@@ -1,41 +1,13 @@
-# Frontend Dockerfile for Multimodal RAG System
-
-# Build stage
-FROM node:20-alpine AS builder
-
-# Set working directory
+FROM node:22-alpine AS builder
 WORKDIR /app
-
-# Copy package files
-COPY package.json package-lock.json* ./
-
-# Install dependencies
-RUN npm ci
-
-# Copy application source
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY . .
-
-# Set environment variable for production API URL
-ENV VITE_API_URL=http://localhost:8000/api/v1
-
-# Build the application
+ENV VITE_API_URL=/api/v1
 RUN npm run build
 
-# Production stage
-FROM nginx:alpine
-
-# Copy built assets from builder stage
+FROM nginx:1.28-alpine
 COPY --from=builder /app/dist /usr/share/nginx/html
-
-# Copy nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-
-# Expose port
-EXPOSE 80
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD wget --quiet --tries=1 --spider http://localhost/ || exit 1
-
-# Start nginx
-CMD ["nginx", "-g", "daemon off;"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget -q -T 4 -O /dev/null http://127.0.0.1/

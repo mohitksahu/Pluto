@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:1b"
     ollama_embedding_model: str = "nomic-embed-text"  # Optional
     
+    # Local installs can continue to share one server and probe available models.
+    ollama_vision_host: Optional[str] = None
+    ollama_vision_model: Optional[str] = None
+
     ollama_timeout: int = 120
     ollama_num_ctx: int = 4096  # Context window (1B supports up to 128k but 4k is efficient)
     ollama_num_gpu: int = 99  # Layers to offload to GPU (99 = all)

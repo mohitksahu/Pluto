@@ -19,7 +19,6 @@ from datetime import datetime
 
 from rich.console import Console
 from rich.logging import RichHandler
-from rich.table import Table
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -67,81 +66,15 @@ async def lifespan(app: FastAPI):
     
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n")
     
-    # Validate GPU
-    console.print("[yellow]⚡ Validating GPU availability...[/yellow]")
-    try:
-        from app.utils.gpu_check import validate_gpu_availability, get_gpu_info
-        validate_gpu_availability()
-        gpu_info = get_gpu_info()
-        console.print(f"[green][OK] Hardware: {gpu_info['device']} ({', '.join(gpu_info['engines'])})[/green]")
-    except Exception as e:
-        console.print(f"[yellow][WARN] GPU check: {e}[/yellow]")
-        gpu_info = {'device': 'cpu', 'engines': ['cpu']}
-    
-    # System info table
-    table = Table(title="System Configuration")
-    table.add_column("Component", style="cyan")
-    table.add_column("Status/Value", style="magenta")
-    table.add_row("Version", settings.app_version)
-    table.add_row("Debug Mode", str(settings.debug))
-    table.add_row("Hardware", gpu_info.get('device', 'cpu'))
-    table.add_row("Qdrant Host", f"{settings.qdrant_host}:{settings.qdrant_port}")
-    table.add_row("Models Path", str(settings.models_dir))
-    console.print(table)
-    
-    # Warmup models
-    console.print("\n[yellow]🔥 Warming up models...[/yellow]")
-    try:
-        # 1. CLIP embeddings
-        from app.embeddings.models.multimodal_embedder import MultimodalEmbedder
-        console.print("[dim]   • Initializing CLIP...[/dim]")
-        embedder = MultimodalEmbedder()
-        test_embed = embedder.encode_text("test")
-        console.print(f"[dim]   • CLIP ready: {len(test_embed)}D vectors[/dim]")
-        
-        # 2. Whisper (lazy load via property access)
-        from app.ingestion.processors.audio_processor import AudioProcessor
-        console.print("[dim]   • Initializing Whisper...[/dim]")
-        audio_proc = AudioProcessor()
-        _ = audio_proc.whisper_model  # Triggers lazy load
-        console.print("[dim]   • Whisper ready[/dim]")
-        
-        # 3. Ollama LLM
-        from app.reasoning.llm.ollama_reasoner import OllamaReasoner
-        console.print("[dim]   • Initializing Ollama LLM...[/dim]")
-        reasoner = OllamaReasoner()
-        console.print(f"[dim]   • Ollama ready: {settings.ollama_model}[/dim]")
-        
-        # 4. Check Ollama Vision Models
-        console.print("[dim]   • Checking vision models...[/dim]")
-        try:
-            import requests
-            response = requests.get(f"{settings.ollama_host}/api/tags", timeout=5)
-            if response.status_code == 200:
-                models = [m['name'] for m in response.json().get('models', [])]
-                vision_models = ['llava', 'llava:7b', 'llava:latest', 'bakllava', 'bakllava:latest', 'llama3.2-vision', 'llama3.2-vision:latest']
-                available_vision = [m for m in models if any(v in m for v in ['llava', 'bakllava', 'vision'])]
-                
-                if available_vision:
-                    console.print(f"[dim]   • Vision models: {', '.join(available_vision)}[/dim]")
-                else:
-                    console.print("[yellow]   • Vision models: None found (image descriptions will use fallback)[/yellow]")
-                    console.print("[yellow]     Run: ollama pull llava[/yellow]")
-                
-                # Show all available models
-                other_models = [m for m in models if m not in available_vision and settings.ollama_model not in m]
-                if other_models:
-                    console.print(f"[dim]   • Other Ollama models: {', '.join(other_models[:5])}{'...' if len(other_models) > 5 else ''}[/dim]")
-            else:
-                console.print("[yellow]   • Vision models: Could not check[/yellow]")
-        except Exception as e:
-            console.print(f"[yellow]   • Vision models: Check failed ({e})[/yellow]")
-        
-        console.print("[green][OK] All models ready![/green]")
-        
-    except Exception as e:
-        console.print(f"[yellow][WARN] Warmup: {e}[/yellow]")
-    
+    # Reuse the same ONNX sessions as retrieval. Whisper loads on first audio use.
+    from app.embeddings.manager import EmbeddingsManager
+    embeddings = EmbeddingsManager()
+    dimension = len(embeddings.embed_text("test"))
+    console.print(f"[dim]CLIP ready: {dimension}D vectors[/dim]")
+    console.print(f"[dim]Ollama text: {settings.ollama_model} at {settings.ollama_host}[/dim]")
+    console.print(f"[dim]Ollama vision: {settings.ollama_vision_model or 'auto'} "
+                  f"at {settings.ollama_vision_host or settings.ollama_host}[/dim]")
+
     # Check vector store
     console.print("\n[yellow]📚 Checking knowledge base...[/yellow]")
     try:
