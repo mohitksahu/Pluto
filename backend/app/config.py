@@ -111,6 +111,12 @@ class Settings(BaseSettings):
     # ===========================================
     # Vector Search
     similarity_threshold: float = 0.35
+    
+    # Add separate thresholds for different modalities
+    text_similarity_threshold: float = 0.35
+    image_similarity_threshold: float = 0.20  # CLIP cross-modal is lower
+    audio_similarity_threshold: float = 0.30
+
     default_top_k: int = 10
     max_top_k: int = 50
 

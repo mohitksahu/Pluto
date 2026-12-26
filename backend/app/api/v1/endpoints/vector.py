@@ -2,10 +2,10 @@
 Vector management endpoints
 """
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from fastapi.responses import JSONResponse
 
 from app.storage.vector_store import VectorStore
@@ -142,3 +142,78 @@ async def delete_documents_by_source(source_file: str) -> Dict[str, Any]:
             status_code=500,
             detail=f"Failed to delete documents: {str(e)}"
         )
+
+
+@router.get("/debug/images")
+async def debug_image_vectors(
+    session_id: Optional[str] = None,
+    limit: int = Query(default=20, le=100)
+):
+    """
+    Debug endpoint to check how images are stored in vector database.
+    Shows which images have image_embedding vectors.
+    """
+    from app.storage.vector_store import VectorStore
+    
+    vector_store = VectorStore()
+    
+    try:
+        # Get collection info
+        collection_info = vector_store.qdrant_client.get_collection(
+            collection_name=vector_store.collection_name
+        )
+        
+        # Scroll through points to find images
+        scroll_filter = None
+        if session_id:
+            from qdrant_client import models as qmodels
+            scroll_filter = qmodels.Filter(
+                must=[
+                    qmodels.FieldCondition(
+                        key="modality",
+                        match=qmodels.MatchValue(value="image")
+                    )
+                ]
+            )
+        else:
+            from qdrant_client import models as qmodels
+            scroll_filter = qmodels.Filter(
+                must=[
+                    qmodels.FieldCondition(
+                        key="modality",
+                        match=qmodels.MatchValue(value="image")
+                    )
+                ]
+            )
+        
+        results, _ = vector_store.qdrant_client.scroll(
+            collection_name=vector_store.collection_name,
+            scroll_filter=scroll_filter,
+            limit=limit,
+            with_vectors=True,
+            with_payload=True
+        )
+        
+        images = []
+        for point in results:
+            vectors_present = []
+            if isinstance(point.vector, dict):
+                vectors_present = list(point.vector.keys())
+            
+            images.append({
+                "id": str(point.id),
+                "file_name": point.payload.get("file_name", "unknown"),
+                "content_preview": point.payload.get("content", "")[:200],
+                "vectors_present": vectors_present,
+                "has_image_embedding": "image_embedding" in vectors_present,
+                "has_text_embedding": "text_embedding" in vectors_present,
+            })
+        
+        return {
+            "total_images_found": len(images),
+            "collection_points_count": collection_info.points_count,
+            "images": images
+        }
+        
+    except Exception as e:
+        return {"error": str(e)}

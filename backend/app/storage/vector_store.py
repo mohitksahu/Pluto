@@ -277,20 +277,35 @@ class VectorStore:
         all_results = []
         seen_ids = set()
         
-        logger.info(f"[MULTIMODAL SEARCH] Searching {len(vector_spaces)} vector spaces")
+        logger.info(f"[MULTIMODAL SEARCH] Searching {len(vector_spaces)} vector spaces: {vector_spaces}")
+        
+        # Modality-specific thresholds (CLIP cross-modal needs lower threshold)
+        modality_thresholds = {
+            "text_embedding": score_threshold or settings.similarity_threshold,
+            "image_embedding": score_threshold or getattr(settings, 'image_similarity_threshold', 0.20),
+            "audio_embedding": score_threshold or getattr(settings, 'audio_similarity_threshold', 0.30),
+        }
         
         for vector_space in vector_spaces:
             try:
+                # Use modality-specific threshold
+                space_threshold = modality_thresholds.get(vector_space, 0.25)
+                
                 results = self.query(
                     query_embedding=query_embedding,
                     session_id=session_id,
                     vector_name=vector_space,
                     n_results=n_results,  # Get full count from each
-                    score_threshold=score_threshold,
+                    score_threshold=space_threshold,
                     filters=filters
                 )
                 
+                # Log what we got from each space
+                result_count = len(results.get('ids', []))
+                logger.info(f"[MULTIMODAL SEARCH] {vector_space}: {result_count} results (threshold={space_threshold})")
+                
                 if results.get('status') != 'success':
+                    logger.warning(f"[MULTIMODAL SEARCH] {vector_space} query failed: {results.get('message')}")
                     continue
                 
                 # Add results with vector space info
