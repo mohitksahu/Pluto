@@ -1,5 +1,6 @@
 import os
 import logging
+from logging.handlers import RotatingFileHandler
 import warnings
 import shutil
 
@@ -55,7 +56,9 @@ async def lifespan(app: FastAPI):
     )
     rich_handler.setLevel(getattr(logging, settings.log_level))
     
-    file_handler = logging.FileHandler(settings.log_file_path)
+    file_handler = RotatingFileHandler(
+        settings.log_file_path, maxBytes=10 * 1024 * 1024, backupCount=4, encoding="utf-8"
+    )
     file_handler.setLevel(getattr(logging, settings.log_level))
     file_handler.setFormatter(logging.Formatter(
         '%(asctime)s - %(name)s - %(levelname)s - %(message)s'

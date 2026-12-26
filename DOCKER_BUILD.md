@@ -1,8 +1,12 @@
 # Pluto on Docker Compose
 
-Use Docker Desktop in Linux container mode or Docker Engine with Compose 2.30+.
+Use Docker Desktop in Linux container mode or a Docker Engine and Compose release supporting volume subpaths.
+Tested with Engine 29.10.2 and Compose 5.8.1.
 Run commands in the directory containing `compose.yaml`. No host Python, Node,
 Ollama or Qdrant installation is needed.
+
+If upgrading from the previous three-volume setup, follow the migration
+instructions below **before** the first start.
 
 ## Start and stop
 
@@ -15,18 +19,17 @@ The first run builds both application images and downloads several GB of model
 weights. Compose waits for the model installer and backend health check even
 with `-d`. Follow progress in a second terminal with
 `docker compose logs -f model-init backend`. The installer checks the local
-model stores before pulling. An exit code of 0 is normal for `model-init`.
+model stores before pulling. Both `storage-init` and `model-init` should exit with code 0.
 
 Open [Pluto](http://localhost:5173) and check [API health](http://localhost:5173/health)
 and [vector store statistics](http://localhost:5173/api/v1/vector/stats).
 In Docker Desktop open Containers and expand **pluto**. There should be five
-running services and one completed installer. Enable the view of stopped
+running services and two completed setup containers. Enable the view of stopped
 containers to see the installer. `docker compose ls` shows the project and
 `docker compose ps -a` lists its members.
 
-Run `docker compose down` to remove the containers and network. Named volumes
-and the host data directory survive. Adding `-v` deletes the named volumes,
-including the vector database and both Ollama caches.
+Run `docker compose down` to remove the containers and network. The single
+`pluto_data` volume survives. **Adding `-v` permanently deletes all Pluto data.**
 
 ## Services and resource limits
 
@@ -37,6 +40,7 @@ including the vector database and both Ollama caches.
 | qdrant | Vector storage and search | 2 | 1g | QDRANT |
 | ollama-text | Llama 3.2 1B for text | 4 | 3g | TEXT |
 | ollama-vision | Moondream 1.8B for images and PDFs | 4 | 4g | VISION |
+| storage-init | Creates volume subdirectories on startup | default | default | fixed |
 | model-init | Installs missing models after both servers are healthy | 0.5 | 128m | fixed |
 
 Only the frontend publishes a port, bound to host loopback. All other traffic
@@ -79,27 +83,92 @@ Use a colon between filenames on Linux. Vision runs on CPU to leave the GPU
 available for text on 6 GB cards. Run `docker compose exec ollama-text ollama ps`
 during inference to check offload.
 
-## Persistence and recovery
+## One volume for all persistent data
 
-- `./data` holds uploads, extracted images, chat history, model caches and logs.
-- `pluto_vectors` holds Qdrant storage on Docker's Linux filesystem.
-- `pluto_text-models` and `pluto_vision-models` hold the separate Ollama stores.
+Docker Desktop lists **pluto_data** under Volumes. The normal stack uses no
+host bind mounts. Each running service sees only its own subdirectories.
+`storage-init` creates missing directories without clearing existing files.
 
-An older `data/qdrant_storage` bind mount is not imported on startup. For a
-compatible, stopped single-node Qdrant installation, back up the source and
-copy its collection **only into a fresh, empty volume before starting the backend**.
-Never merge collection directories. For a running source use a Qdrant snapshot.
+```text
+pluto_data/
+  backend/
+    models/             CLIP and Whisper weights
+    cache/              backend and Hugging Face caches
+    chat_history/       session JSON files
+    uploads/            original documents and media
+    extracted_images/   images extracted from PDFs
+    logs/               application and retrieval logs
+  ollama/
+    text/               text server settings, manifests and weights
+    vision/             vision server settings, manifests and weights
+  qdrant/
+    storage/            live collections and indexes
+    snapshots/          database snapshots
+  archive/
+    qdrant_storage/     previous host database, only if migrated
+```
+
+The main application log rotates at 10 MiB with four backups. Docker manages
+container console logs separately, capped at three 10 MB files per container.
+Image layers contain executables and installed packages. Build caches,
+images and console logs are separate from persistent application data.
+
+### Delete all Pluto data
+
+Back up any data you need before running this irreversible command.
 
 ```sh
-docker compose up -d --wait qdrant
-docker compose exec qdrant ls -A /qdrant/storage/collections
-# Continue only if the directory is empty
-docker compose stop qdrant
-docker compose cp ./data/qdrant_storage/collections/pluto_multimodal qdrant:/qdrant/storage/collections/pluto_multimodal
-docker compose up -d
+docker compose down -v
 ```
+
+Alternatively run `docker compose down` and delete **pluto_data** in Docker
+Desktop. The next start creates fresh storage and downloads missing weights.
+This frees storage inside Docker. The Windows virtual disk may not shrink
+immediately. To also remove the two local application images after shutdown,
+run `docker image rm pluto-backend:latest pluto-frontend:latest`.
+
+### One-time migration from the previous layout
+
+Skip this on fresh installs and installations already using `pluto_data`.
+The previous stack must have `./data`, `pluto_text-models`, `pluto_vision-models`
+and `pluto_vectors`. Stop all writers first. Back up any Qdrant snapshots
+stored in the old container's writable layer separately.
+
+```sh
+docker compose stop
+docker compose build backend
+docker compose run --rm --no-deps storage-init
+docker compose -f compose.yaml -f compose.migrate.yaml run --rm --no-deps migrate
+```
+
+Only the migration command mounts the old data read-only. It requires empty
+destination directories, preserves symlinks and checks SHA-256 hashes.
+If verification fails, keep the original sources and investigate before starting.
+After all four verification messages, run `docker compose up -d`. Check both
+model lists, chat history, uploads and the vector count before removing the
+old volumes and host data. The new stack never deletes old sources on startup.
 
 If a pull fails, check the model tag and network, then rerun
 `docker compose up -d`. For a slow first CLIP download check
-`docker compose logs backend`. After a successful download rerun the start
-command if the frontend was waiting on an unhealthy backend.
+`docker compose logs backend`.
+
+## Remove Pluto containers, images and volumes in one command
+
+**This permanently deletes `pluto_data`, including all model weights, vectors,
+chats, uploads, logs and snapshots.** Back up anything you want to keep.
+Run this from the repository root while the Compose files are still present.
+
+```sh
+docker compose down --rmi all --volumes --remove-orphans
+```
+
+Compose removes the Pluto containers, including orphaned services, and the
+project network. It also requests removal of the frontend, backend, Ollama
+and Qdrant images. Other containers or tags can keep shared images in Docker.
+This command leaves unrelated projects and Docker's build cache alone.
+
+To preview the cleanup without deleting anything, add `--dry-run`.
+
+```sh
+docker compose --dry-run down --rmi all --volumes --remove-orphans
+```

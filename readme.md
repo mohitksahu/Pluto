@@ -67,8 +67,9 @@ A robust **Multimodal Retrieval-Augmented Generation (RAG)** system designed to 
 
 ### Option 1: Docker Deployment (Recommended)
 
-Install Docker Desktop with Linux containers or Docker Engine with Compose v2.30+.
-Run from the repository root.
+Use Docker Desktop with Linux containers or Docker Engine and Compose with volume subpath support.
+For an existing three-volume installation, [migrate first](DOCKER_BUILD.md#one-time-migration-from-the-previous-layout).
+For a new installation run from the repository root.
 
 ```bash
 docker compose up -d
@@ -79,7 +80,9 @@ Open [Pluto](http://localhost:5173) once the frontend is healthy. First startup
 downloads model weights. See the [Docker guide](DOCKER_BUILD.md) for NVIDIA
 support, resource limits, persistent storage and troubleshooting.
 
-To stop the stack and retain its data, run `docker compose down`.
+The single Docker volume `pluto_data` holds models, vectors, uploads, chats,
+caches and logs. Run `docker compose down` to retain it. **`docker compose down -v`
+permanently deletes all of that data.**
 
 ### Option 2: Manual Setup
 
@@ -167,11 +170,6 @@ Pluto/
 │   ├── backend.yaml
 │   ├── frontend.yaml
 │   └── models.yaml
-│
-├── data/                       # Data directories
-│   ├── uploads/               # Uploaded files
-│   ├── vectorstore/           # Qdrant persistence
-│   └── models/                # ML models
 │
 └── compose.yaml         # Docker orchestration
 ```
@@ -299,7 +297,7 @@ VRAM Allocation (6GB):
 ## 🐳 Docker Services
 
 The `pluto` project groups `frontend`, `backend`, `qdrant`, `ollama-text`,
-`ollama-vision` and the one-shot `model-init` service. Only Nginx publishes a
+`ollama-vision` and the one-shot `storage-init` and `model-init` services. Only Nginx publishes a
 host port. It serves the UI, `/health` and `/api/v1/` on localhost port 5173.
 
 ---
