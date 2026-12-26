@@ -6,7 +6,6 @@ import logging
 import os
 import threading
 from typing import List, Dict, Any, Optional
-from llama_cpp import Llama
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -56,6 +55,9 @@ class LlamaReasoner:
         self._initialized = True
 
     def _load_model(self):
+        # Only the local GGUF engine needs this optional dependency.
+        from llama_cpp import Llama
+
         logger.info(f"Loading Llama model (singleton): {self.model_path}")
         
         # Verify file exists before loading

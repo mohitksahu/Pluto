@@ -104,12 +104,12 @@ class ImageProcessor(BaseProcessor):
                 image_base64 = base64.b64encode(f.read()).decode('utf-8')
             
             # Try vision-capable models
-            vision_models = ['llava', 'llava:7b', 'bakllava', 'llama3.2-vision']
+            vision_models = [settings.ollama_vision_model] if settings.ollama_vision_model else ['llava', 'llava:7b', 'bakllava', 'llama3.2-vision']
             
             for model in vision_models:
                 try:
                     response = requests.post(
-                        f"{settings.ollama_host}/api/generate",
+                        f"{settings.ollama_vision_host or settings.ollama_host}/api/generate",
                         json={
                             "model": model,
                             "prompt": "Describe this image in detail. Include any text, objects, people, animal, colors, and layout you observe.",

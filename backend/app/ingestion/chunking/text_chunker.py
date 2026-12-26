@@ -1,7 +1,7 @@
 # Micro-Chunking Shield using RecursiveCharacterTextSplitter
 from typing import List, Dict
 import uuid
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 def micro_chunk_text(text: str, chunk_size: int = 235, chunk_overlap: int = 30) -> List[Dict]:
 	"""

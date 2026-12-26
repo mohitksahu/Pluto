@@ -15,19 +15,21 @@ from datetime import datetime
 import asyncio
 from threading import Lock
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 class ChatHistoryManager:
     """Manages conversation history for multi-turn dialogue."""
     
-    def __init__(self, storage_dir: str = "F:/Pluto/data/chat_history"):
+    def __init__(self, storage_dir: Optional[str] = None):
         """
         Initialize chat history manager.
         
         Args:
             storage_dir: Directory to store chat history JSON files
         """
-        self.storage_dir = Path(storage_dir)
+        self.storage_dir = Path(storage_dir) if storage_dir else settings.chat_history_dir
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self._locks = {}  # Per-session locks for thread safety
         self._global_lock = Lock()
@@ -43,7 +45,8 @@ class ChatHistoryManager:
     
     def _get_history_path(self, session_id: str) -> Path:
         """Get the file path for a session's history."""
-        return self.storage_dir / f"{session_id}.json"
+        safe_id = "".join(c for c in session_id if c.isalnum() or c in '-_')
+        return self.storage_dir / f"{safe_id}.json"
     
     async def save_turn(
         self,
@@ -257,8 +260,8 @@ class ChatHistoryManager:
             "session_id": session_id,
             "exists": True,
             "turn_count": len(history),
-            "first_query": history[0]["user_query"] if history else None,
-            "last_query": history[-1]["user_query"] if history else None,
+            "first_query": history[0].get("user_query", history[0].get("query")),
+            "last_query": history[-1].get("user_query", history[-1].get("query")),
             "last_timestamp": history[-1]["timestamp"] if history else None
         }
 

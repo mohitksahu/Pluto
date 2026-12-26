@@ -65,31 +65,28 @@ A robust **Multimodal Retrieval-Augmented Generation (RAG)** system designed to 
 
 ## 🚀 Quick Start
 
-### Prerequisites
-
-- **Python 3.11+**
-- **Node.js 18+**
-- **NVIDIA GPU** with CUDA 12.1+ (optional but recommended)
-- **Ollama** for LLM inference
-- **Docker & Docker Compose** (for containerized deployment)
-
 ### Option 1: Docker Deployment (Recommended)
 
+Use Docker Desktop with Linux containers or Docker Engine and Compose with volume subpath support.
+For an existing three-volume installation, [migrate first](DOCKER_BUILD.md#one-time-migration-from-the-previous-layout).
+For a new installation run from the repository root.
+
 ```bash
-# Clone the repository
-git clone https://github.com/droit8/Pluto.git
-cd Pluto
-
-# Start all services
-docker-compose up -d
-
-# Access the application
-# Frontend: http://localhost:80
-# Backend API: http://localhost:8000
-# Qdrant Dashboard: http://localhost:6333/dashboard
+docker compose up -d
+docker compose ps -a
 ```
 
+Open [Pluto](http://localhost:5173) once the frontend is healthy. First startup
+downloads model weights. See the [Docker guide](DOCKER_BUILD.md) for NVIDIA
+support, resource limits, persistent storage and troubleshooting.
+
+The single Docker volume `pluto_data` holds models, vectors, uploads, chats,
+caches and logs. Run `docker compose down` to retain it. **`docker compose down -v`
+permanently deletes all of that data.**
+
 ### Option 2: Manual Setup
+
+Use Python 3.11+, Node.js 22, Ollama and Docker for Qdrant. Stop the Compose stack before using the same ports.
 
 #### 1. Backend Setup
 
@@ -106,7 +103,7 @@ source venv/bin/activate  # Linux/Mac
 pip install -r requirements.txt
 
 # Start Qdrant (required)
-docker run -p 6333:6333 -p 6334:6334 qdrant/qdrant
+docker run --rm -d --label com.docker.compose.project=pluto -p 127.0.0.1:6333:6333 qdrant/qdrant:v1.16.3
 
 # Start the backend server
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -174,12 +171,7 @@ Pluto/
 │   ├── frontend.yaml
 │   └── models.yaml
 │
-├── data/                       # Data directories
-│   ├── uploads/               # Uploaded files
-│   ├── vectorstore/           # Qdrant persistence
-│   └── models/                # ML models
-│
-└── docker-compose.yml         # Docker orchestration
+└── compose.yaml         # Docker orchestration
 ```
 
 ---
@@ -304,11 +296,9 @@ VRAM Allocation (6GB):
 
 ## 🐳 Docker Services
 
-| Service | Port | Description |
-|---------|------|-------------|
-| `pluto-frontend` | 80 | React frontend (Nginx) |
-| `pluto-backend` | 8000 | FastAPI backend |
-| `pluto-qdrant` | 6333, 6334 | Qdrant vector database |
+The `pluto` project groups `frontend`, `backend`, `qdrant`, `ollama-text`,
+`ollama-vision` and the one-shot `storage-init` and `model-init` services. Only Nginx publishes a
+host port. It serves the UI, `/health` and `/api/v1/` on localhost port 5173.
 
 ---
 

@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import List, Optional
 from datetime import datetime
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -23,7 +25,7 @@ def log_topic_catalog(topics: List[str], log_dir: Optional[Path] = None) -> bool
     """
     try:
         if log_dir is None:
-            log_dir = Path("f:/Pluto/data/logs/retrieval")
+            log_dir = settings.logs_dir / "retrieval"
         
         # Ensure directory exists
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -61,7 +63,7 @@ def load_topic_catalog(log_dir: Optional[Path] = None) -> List[str]:
     """
     try:
         if log_dir is None:
-            log_dir = Path("f:/Pluto/data/logs/retrieval")
+            log_dir = settings.logs_dir / "retrieval"
         
         catalog_path = log_dir / "current_topic_catalog.json"
         

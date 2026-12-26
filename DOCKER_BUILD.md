@@ -1,224 +1,174 @@
-# Pluto - Docker Build Commands
+# Pluto on Docker Compose
 
-This document contains the individual Docker build commands for frontend and backend services.
+Use Docker Desktop in Linux container mode or a Docker Engine and Compose release supporting volume subpaths.
+Tested with Engine 29.10.2 and Compose 5.8.1.
+Run commands in the directory containing `compose.yaml`. No host Python, Node,
+Ollama or Qdrant installation is needed.
 
-## Quick Start (Recommended)
+If upgrading from the previous three-volume setup, follow the migration
+instructions below **before** the first start.
 
-### Build and Run with Docker Compose
-```powershell
-cd f:\Pluto
-docker-compose up -d --build
+## Start and stop
+
+```sh
+docker compose up -d
+docker compose ps -a
 ```
 
-## Backend Build
+The first run builds both application images and downloads several GB of model
+weights. Compose waits for the model installer and backend health check even
+with `-d`. Follow progress in a second terminal with
+`docker compose logs -f model-init backend`. The installer checks the local
+model stores before pulling. Both `storage-init` and `model-init` should exit with code 0.
 
-### Build Backend Image
-```powershell
-cd f:\Pluto\backend
-docker build -t pluto-backend:latest .
+Open [Pluto](http://localhost:5173) and check [API health](http://localhost:5173/health)
+and [vector store statistics](http://localhost:5173/api/v1/vector/stats).
+In Docker Desktop open Containers and expand **pluto**. There should be five
+running services and two completed setup containers. Enable the view of stopped
+containers to see the installer. `docker compose ls` shows the project and
+`docker compose ps -a` lists its members.
+
+Run `docker compose down` to remove the containers and network. The single
+`pluto_data` volume survives. **Adding `-v` permanently deletes all Pluto data.**
+
+## Services and resource limits
+
+| Service | Work | CPU limit | RAM limit | Variable prefix |
+| --- | --- | ---: | ---: | --- |
+| frontend | Nginx serves React and proxies API calls | 0.5 | 128m | FRONTEND |
+| backend | FastAPI, CLIP, OCR, Whisper and retrieval | 4 | 3g | BACKEND |
+| qdrant | Vector storage and search | 2 | 1g | QDRANT |
+| ollama-text | Llama 3.2 1B for text | 4 | 3g | TEXT |
+| ollama-vision | Moondream 1.8B for images and PDFs | 4 | 4g | VISION |
+| storage-init | Creates volume subdirectories on startup | default | default | fixed |
+| model-init | Installs missing models after both servers are healthy | 0.5 | 128m | fixed |
+
+Only the frontend publishes a port, bound to host loopback. All other traffic
+uses service names on `pluto_default`. CLIP runs in the backend using shared
+CPU inference sessions. Whisper Base loads on the first audio upload and may
+need network access then. Each Ollama server runs one request at a time and
+unloads idle weights after two minutes.
+
+Set overrides in the repository root `.env`. The frontend and backend
+development env files are excluded from the images. Set limits using the
+prefixes above with `_CPUS` and `_MEMORY`. For example,
+
+```dotenv
+PLUTO_PORT=5173
+TEXT_MODEL=llama3.2:1b
+VISION_MODEL=moondream:1.8b
+TEXT_CPUS=4
+VISION_MEMORY=4g
+BACKEND_MEMORY=3g
 ```
 
-### Run Backend Container
-```powershell
-docker run -d `
-  --name pluto-backend `
-  -p 8000:8000 `
-  -v f:\Pluto\data:/app/data `
-  -v f:\Pluto\config:/app/config `
-  pluto-backend:latest
+Run `docker compose up -d` to apply changes. Choose a vision-capable model
+for `VISION_MODEL`. Larger models can require higher memory limits. The limits
+are ceilings. Allow enough Docker VM memory for concurrent workloads and
+check actual usage with `docker stats`. If a service exits with code 137,
+check Docker memory usage and that service's limit.
+
+### NVIDIA acceleration
+
+The base file supports CPU-only hosts. With NVIDIA GPU support in Docker,
+enable GPU access for the text server with
+
+```sh
+docker compose -f compose.yaml -f compose.gpu.yaml up -d
 ```
 
-### Backend Build with Tag
-```powershell
-docker build -t pluto-backend:v1.0.0 -t pluto-backend:latest .
+To keep GPU access with plain `docker compose up -d`, add
+`COMPOSE_FILE=compose.yaml;compose.gpu.yaml` to the root `.env` on Windows.
+Use a colon between filenames on Linux. Vision runs on CPU to leave the GPU
+available for text on 6 GB cards. Run `docker compose exec ollama-text ollama ps`
+during inference to check offload.
+
+## One volume for all persistent data
+
+Docker Desktop lists **pluto_data** under Volumes. The normal stack uses no
+host bind mounts. Each running service sees only its own subdirectories.
+`storage-init` creates missing directories without clearing existing files.
+
+```text
+pluto_data/
+  backend/
+    models/             CLIP and Whisper weights
+    cache/              backend and Hugging Face caches
+    chat_history/       session JSON files
+    uploads/            original documents and media
+    extracted_images/   images extracted from PDFs
+    logs/               application and retrieval logs
+  ollama/
+    text/               text server settings, manifests and weights
+    vision/             vision server settings, manifests and weights
+  qdrant/
+    storage/            live collections and indexes
+    snapshots/          database snapshots
+  archive/
+    qdrant_storage/     previous host database, only if migrated
 ```
 
-## Frontend Build
+The main application log rotates at 10 MiB with four backups. Docker manages
+container console logs separately, capped at three 10 MB files per container.
+Image layers contain executables and installed packages. Build caches,
+images and console logs are separate from persistent application data.
 
-### Build Frontend Image
-```powershell
-cd f:\Pluto\frontend
-docker build -t pluto-frontend:latest .
+### Delete all Pluto data
+
+Back up any data you need before running this irreversible command.
+
+```sh
+docker compose down -v
 ```
 
-### Run Frontend Container
-```powershell
-docker run -d `
-  --name pluto-frontend `
-  -p 80:80 `
-  pluto-frontend:latest
+Alternatively run `docker compose down` and delete **pluto_data** in Docker
+Desktop. The next start creates fresh storage and downloads missing weights.
+This frees storage inside Docker. The Windows virtual disk may not shrink
+immediately. To also remove the two local application images after shutdown,
+run `docker image rm pluto-backend:latest pluto-frontend:latest`.
+
+### One-time migration from the previous layout
+
+Skip this on fresh installs and installations already using `pluto_data`.
+The previous stack must have `./data`, `pluto_text-models`, `pluto_vision-models`
+and `pluto_vectors`. Stop all writers first. Back up any Qdrant snapshots
+stored in the old container's writable layer separately.
+
+```sh
+docker compose stop
+docker compose build backend
+docker compose run --rm --no-deps storage-init
+docker compose -f compose.yaml -f compose.migrate.yaml run --rm --no-deps migrate
 ```
 
-### Frontend Build with Tag
-```powershell
-docker build -t pluto-frontend:v1.0.0 -t pluto-frontend:latest .
+Only the migration command mounts the old data read-only. It requires empty
+destination directories, preserves symlinks and checks SHA-256 hashes.
+If verification fails, keep the original sources and investigate before starting.
+After all four verification messages, run `docker compose up -d`. Check both
+model lists, chat history, uploads and the vector count before removing the
+old volumes and host data. The new stack never deletes old sources on startup.
+
+If a pull fails, check the model tag and network, then rerun
+`docker compose up -d`. For a slow first CLIP download check
+`docker compose logs backend`.
+
+## Remove Pluto containers, images and volumes in one command
+
+**This permanently deletes `pluto_data`, including all model weights, vectors,
+chats, uploads, logs and snapshots.** Back up anything you want to keep.
+Run this from the repository root while the Compose files are still present.
+
+```sh
+docker compose down --rmi all --volumes --remove-orphans
 ```
 
-## Build Both (From Root Directory)
+Compose removes the Pluto containers, including orphaned services, and the
+project network. It also requests removal of the frontend, backend, Ollama
+and Qdrant images. Other containers or tags can keep shared images in Docker.
+This command leaves unrelated projects and Docker's build cache alone.
 
-### Build Backend from Root
-```powershell
-cd f:\Pluto
-docker build -t pluto-backend:latest -f backend/Dockerfile backend/
+To preview the cleanup without deleting anything, add `--dry-run`.
+
+```sh
+docker compose --dry-run down --rmi all --volumes --remove-orphans
 ```
-
-### Build Frontend from Root
-```powershell
-cd f:\Pluto
-docker build -t pluto-frontend:latest -f frontend/Dockerfile frontend/
-```
-
-## Using Docker Compose (Optional)
-
-### Build All Services
-```powershell
-cd f:\Pluto
-docker-compose build
-```
-
-### Build Specific Service
-```powershell
-docker-compose build backend
-docker-compose build frontend
-```
-
-### Build and Run
-```powershell
-docker-compose up -d --build
-```
-
-### Stop All Services
-```powershell
-docker-compose down
-```
-
-## Cleanup Commands
-
-### Remove Containers
-```powershell
-docker rm -f pluto-backend pluto-frontend
-```
-
-### Remove Images
-```powershell
-docker rmi pluto-backend:latest pluto-frontend:latest
-```
-
-### Prune Unused Images
-```powershell
-docker image prune -f
-```
-
-## Check Status
-
-### List Running Containers
-```powershell
-docker ps
-```
-
-### View Logs
-```powershell
-docker logs pluto-backend
-docker logs pluto-frontend
-```
-
-### Follow Logs
-```powershell
-docker logs -f pluto-backend
-docker logs -f pluto-frontend
-```
-
-cd f:\Pluto
->> 
->> # Stop and remove existing containers
->> docker rm -f pluto-backend pluto-frontend pluto-qdrant
->> 
->> # Run Qdrant (vector database)
->> docker run -d `
->>   --name pluto-qdrant `
->>   --network pluto-network `
->>   -p 6333:6333 `
->>   -p 6334:6334 `
->>   -v f:\Pluto\data\qdrant_storage:/qdrant/storage `
->>   qdrant/qdrant:latest
->> 
->> # Build and run Backend
->> cd f:\Pluto\backend
->> docker build -t pluto-backend:latest .
->> docker run -d `
->>   --name pluto-backend `
->>   --network pluto-network `
->>   -p 8000:8000 `
->>   -e QDRANT_HOST=pluto-qdrant `
->>   -e QDRANT_PORT=6333 `
->>   -v f:\Pluto\data:/app/data `
->>   -v f:\Pluto\config:/app/config `
->>   pluto-backend:latest
->>
->> # Build and run Frontend
->> cd f:\Pluto\frontend
->> docker build -t pluto-frontend:latest .
->> docker run -d `
->>   --name pluto-frontend `
->>   --network pluto-network `
->>   -p 80:80 `
->>   pluto-frontend:latest
->>
-PS F:\Pluto> # Initialize the vector store collection
->> docker exec -it pluto-backend python -c "from app.storage.qdrant.client import QdrantClientWrapper; client = QdrantClientWrapper(); client.create_collection(); print('Collection created successfully!')"
-Collection created successfully!
-PS F:\Pluto> cd f:\Pluto
->>                                                                             
->> # Stop and remove existing containers                                       
->> docker rm -f pluto-backend pluto-frontend pluto-qdrant
->> 
->> # Run Qdrant (vector database)
->> docker run -d `
->>   --name pluto-qdrant `
->>   --network pluto-network `
->>   -p 6333:6333 `
->>   -p 6334:6334 `
->>   -v f:\Pluto\data\qdrant_storage:/qdrant/storage `
->>   qdrant/qdrant:latest
->> 
->> # Build and run Backend
->> cd f:\Pluto\backend
->> docker build -t pluto-backend:latest .
->> docker run -d `
->>   --name pluto-backend `
->>   --network pluto-network `
->>   -p 8000:8000 `
->>   -e QDRANT_HOST=pluto-qdrant `
->>   -e QDRANT_PORT=6333 `
->>   -v f:\Pluto\data:/app/data `
->>   -v f:\Pluto\config:/app/config `
->>   pluto-backend:latest
->>
->> # Build and run Frontend
->> cd f:\Pluto\frontend
->> docker build -t pluto-frontend:latest .
->> docker run -d `
->>   --name pluto-frontend `
->>   --network pluto-network `
->>   -p 80:80 `
->>   pluto-frontend:latest
->>
-
-
-# Initialize the vector store collection
->> docker exec -it pluto-backend python -c "from app.storage.qdrant.client import QdrantClientWrapper; client = QdrantClientWrapper(); client.create_collection(); print('Collection created successfully!')"
-Collection created successfully!
-
-
-# Terminal 1: Make sure Ollama is running
-ollama serve
-
-# Terminal 2: Pull the model
-ollama pull llama3.2:1b
-
-# Terminal 3: Initialize system
-cd F:\Pluto\backend
-python scripts/init_system.py
-
-# Terminal 3: Start backend
-uvicorn app.main:app --host 0.0.0.0 --port 8000

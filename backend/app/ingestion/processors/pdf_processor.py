@@ -291,12 +291,12 @@ class PDFProcessor(BaseProcessor):
                 image_base64 = base64.b64encode(f.read()).decode('utf-8')
             
             # Try vision models
-            vision_models = ['llava', 'llava:7b', 'bakllava']
+            vision_models = [settings.ollama_vision_model] if settings.ollama_vision_model else ['llava', 'llava:7b', 'bakllava']
             
             for model in vision_models:
                 try:
                     response = requests.post(
-                        f"{settings.ollama_host}/api/generate",
+                        f"{settings.ollama_vision_host or settings.ollama_host}/api/generate",
                         json={
                             "model": model,
                             "prompt": "Describe this image concisely in 1-2 sentences. Focus on the main content and any visible text.",

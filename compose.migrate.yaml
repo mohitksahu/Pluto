@@ -1,0 +1,33 @@
+# One-time upgrade only. The normal stack never mounts host directories.
+services:
+  migrate:
+    image: pluto-backend:latest
+    restart: "no"
+    network_mode: none
+    entrypoint: ["python", "/migrate.py"]
+    volumes:
+      - data:/data
+      - old-text:/old/text:ro
+      - old-vision:/old/vision:ro
+      - old-vectors:/old/vectors:ro
+      - type: bind
+        source: ./data
+        target: /old/backend
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./backend/scripts/migrate_volume.py
+        target: /migrate.py
+        read_only: true
+        bind: {create_host_path: false}
+
+volumes:
+  old-text:
+    external: true
+    name: pluto_text-models
+  old-vision:
+    external: true
+    name: pluto_vision-models
+  old-vectors:
+    external: true
+    name: pluto_vectors
