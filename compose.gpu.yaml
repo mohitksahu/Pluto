@@ -1,3 +1,2 @@
-services:
-  ollama-text:
-    gpus: all
+# Compatibility for existing COMPOSE_FILE settings. GPU scheduling is now in compose.yaml.
+services: {}

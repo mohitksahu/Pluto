@@ -1,149 +1,65 @@
-"""
-Reasoning Agent - Performs evidence-based reasoning
-"""
-import logging
-import json
-from typing import Dict, Any, List
+"""Select attributed facts and synthesize only from verified passages."""
+import re
 
-from app.graph.agents.base_agent import BaseAgent, AgentResponse
-from app.config import settings
+from pydantic import BaseModel, StrictBool
 
-logger = logging.getLogger(__name__)
+from app.graph.evidence import Answer
+from app.services.ollama_models import generate
 
 
-REASONING_PROMPT = """You are a reasoning agent in a RAG system. Your task is to analyze the provided evidence and synthesize an answer to the user's question.
-
-EVIDENCE:
-{evidence}
-
-USER QUESTION:
-{query}
-
-INSTRUCTIONS:
-1. Only use information from the provided evidence
-2. If evidence is insufficient, say so explicitly
-3. Cite which evidence pieces support your answer
-4. Express uncertainty when appropriate
-
-Provide your analysis in this JSON format:
-{{
-    "reasoning": "Your step-by-step reasoning process",
-    "key_findings": ["Finding 1", "Finding 2"],
-    "answer": "Your synthesized answer based on evidence",
-    "confidence": 0.0-1.0,
-    "evidence_used": [0, 1, 2],
-    "limitations": "Any limitations or gaps in the evidence"
-}}
-
-OUTPUT ONLY VALID JSON:"""
+class Synthesis(BaseModel):
+    answer: str
 
 
-class ReasoningAgent(BaseAgent):
-    """
-    Agent responsible for evidence-based reasoning and answer synthesis
-    """
+class Support(BaseModel):
+    fully_supported: StrictBool
 
-    def __init__(self):
-        super().__init__(name="reasoning")
 
-    async def execute(self, state: Dict[str, Any]) -> AgentResponse:
-        """
-        Perform reasoning over retrieved evidence
-        
-        Args:
-            state: Workflow state with evidence and query
-            
-        Returns:
-            AgentResponse with reasoning results
-        """
-        self.log_execution("Starting evidence-based reasoning")
-        
-        query = state.get('query', '')
-        evidence = state.get('evidence', [])
-        documents = state.get('retrieved_documents', [])
-        
-        if not evidence:
-            return AgentResponse(
-                success=False,
-                data={"error": "No evidence available for reasoning"},
-                next_agent="response",
-                message="Cannot reason without evidence"
-            )
-        
-        try:
-            # Format evidence for prompt
-            formatted_evidence = self._format_evidence(evidence, documents)
-            
-            # Build reasoning prompt
-            prompt = REASONING_PROMPT.format(
-                evidence=formatted_evidence,
-                query=query
-            )
-            
-            # Generate reasoning
-            response = self.llm.generate(
-                prompt=prompt,
-                max_tokens=800,
-                temperature=0.1
-            )
-            
-            # Parse response
-            reasoning_result = self._parse_json_response(response)
-            
-            if not reasoning_result:
-                # Fallback: use response as-is
-                reasoning_result = {
-                    "reasoning": "Direct response from evidence",
-                    "answer": response.strip(),
-                    "confidence": 0.5,
-                    "evidence_used": list(range(min(3, len(evidence)))),
-                    "limitations": "Structured parsing failed"
-                }
-            
-            self.log_execution(
-                "Reasoning complete",
-                {"confidence": reasoning_result.get('confidence', 0.0)}
-            )
-            
-            return AgentResponse(
-                success=True,
-                data={
-                    "reasoning_result": reasoning_result,
-                    "synthesized_answer": reasoning_result.get('answer', ''),
-                    "reasoning_complete": True,
-                    "reasoning_confidence": reasoning_result.get('confidence', 0.5)
-                },
-                next_agent="response",
-                message="Reasoning complete",
-                confidence=reasoning_result.get('confidence', 0.5)
-            )
-            
-        except Exception as e:
-            logger.error(f"Reasoning failed: {e}")
-            return AgentResponse(
-                success=False,
-                data={
-                    "error": str(e),
-                    "reasoning_complete": False
-                },
-                message=f"Reasoning error: {str(e)}"
-            )
+def summarize(question: str, passages: list[str]) -> str:
+    """Fail back to the verified extracts if a summary adds unsupported details."""
+    try:
+        draft = generate(
+            "Synthesize a direct answer in one sentence using only the quoted facts. "
+            "Do not add citations, assumptions or facts from the question.",
+            {"question": question, "passages": passages}, Synthesis,
+            example={"answer": "One sentence"}).answer.strip()
+        # Never let the model invent citation indices or change a date or quantity.
+        numbers = set(re.findall(r"\d+(?:\.\d+)?", draft))
+        supplied = set(re.findall(r"\d+(?:\.\d+)?", " ".join(passages)))
+        if not draft or re.search(r"\[\d+\]", draft) or not numbers <= supplied:
+            return ""
+        check = generate(
+            "Is every factual detail in this answer explicitly supported by the passages, "
+            "and does it answer the question? Reject unsupported details, even plausible ones.",
+            {"question": question, "passages": passages, "answer": draft}, Support,
+            example={"fully_supported": False})
+        return draft if check.fully_supported else ""
+    except ValueError:
+        return ""
 
-    def _format_evidence(
-        self,
-        evidence: List[str],
-        documents: List[Dict[str, Any]]
-    ) -> str:
-        """Format evidence for the reasoning prompt"""
-        formatted_parts = []
-        
-        for i, (text, doc) in enumerate(zip(evidence, documents)):
-            source = doc.get('metadata', {}).get('source_file', 'Unknown')
-            modality = doc.get('metadata', {}).get('modality', 'text')
-            score = doc.get('score', doc.get('rrf_score', 0.0))
-            
-            formatted_parts.append(
-                f"[Evidence {i}] (Source: {source}, Type: {modality}, Score: {score:.2f})\n{text[:500]}"
-            )
-        
-        return "\n\n".join(formatted_parts)
+
+class ReasoningAgent:
+    def execute(self, state):
+        history = [{"question": t.get("query", "")[:256], "answer": t.get("response", "")[:400]}
+                   for t in state["chat_history"][-5:]]
+        instruction = (
+            "Answer by selecting the shortest complete verbatim passages directly answering "
+            "the question from the numbered excerpts. Copy exact text without ellipses. "
+            "Use history only to resolve references, never as evidence. If the answer is absent, "
+            "return an empty evidence list. Mark uncertainty for ambiguous or conflicting evidence.")
+        if state["gate"] == "cautious":
+            instruction += " Evidence is weak. Only select explicit answers. Never infer missing details."
+        if state["conflicts"]:
+            instruction += " Show both sides of contradictions. Do not choose a winner."
+        data = {"question": state["query"], "history": history, "excerpts": state["evidence"],
+                "conflicting_sources": [[p.left.source, p.right.source] for p in state["conflicts"]]}
+        answer = generate(instruction, data, Answer,
+                          example={"evidence": [{"source": 1, "quote": "exact passage"}],
+                                   "uncertain": False})
+        verified = [item for item in answer.evidence if item.verified(state["evidence"])]
+        uncertain = answer.uncertain or bool(state["conflicts"]) or state["gate"] == "cautious"
+        summary = ""
+        if verified and not uncertain:
+            summary = summarize(state["query"], [item.quote for item in verified])
+        return {"agent_history": ["reasoning"], "summary": summary,
+                "reasoning_result": Answer(evidence=verified, uncertain=uncertain)}

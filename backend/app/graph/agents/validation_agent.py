@@ -1,161 +1,70 @@
-"""
-Validation Agent - Validates evidence quality and relevance
-"""
-import logging
-from typing import Dict, Any, List
+"""Score the full MMR result set before building a bounded reasoning context."""
+from pydantic import BaseModel
 
-from app.graph.agents.base_agent import BaseAgent, AgentResponse
-from app.reasoning.evidence.evidence_evaluator import EvidenceEvaluator
-from app.reasoning.conflict.detector import ConflictDetector
 from app.config import settings
+from app.graph.evidence import Conflict, Excerpt, Gate, context_for
+from app.services.ollama_models import generate
 
-logger = logging.getLogger(__name__)
+
+class ConflictReport(BaseModel):
+    conflicts: list[Conflict]
 
 
-class ValidationAgent(BaseAgent):
-    """
-    Agent responsible for validating retrieved evidence
-    - Checks relevance to query
-    - Detects conflicts between sources
-    - Assesses overall evidence quality
-    """
+def detect_conflicts(query: str, excerpts: list[Excerpt]) -> list[Conflict]:
+    if len(excerpts) < 2:
+        return []
+    report = generate(
+        "Find direct contradictions relevant to the question about the SAME entity, fact and time. "
+        "Different subjects, omissions and extra details are not contradictions. Return an empty "
+        "conflicts list if none. Quote each incompatible statement exactly with its source number.",
+        {"question": query, "excerpts": excerpts}, ConflictReport,
+        example={"conflicts": [{"left": {"source": 1, "quote": "first statement"},
+                                "right": {"source": 2, "quote": "opposing statement"}}]})
+    verified = {}
+    for pair in report.conflicts:
+        left, right = pair.left, pair.right
+        if not left.verified(excerpts) or not right.verified(excerpts):
+            continue
+        if left.source == right.source or left.quote.strip().casefold() == right.quote.strip().casefold():
+            continue
+        # A reversed pair is the same conflict, not a second penalty.
+        key = tuple(sorted((left.source, right.source)))
+        verified.setdefault(key, pair)
+    return list(verified.values())
 
-    def __init__(self):
-        super().__init__(name="validation")
-        self.evaluator = EvidenceEvaluator()
-        self.conflict_detector = ConflictDetector()
 
-    async def execute(self, state: Dict[str, Any]) -> AgentResponse:
-        """
-        Validate retrieved evidence
-        
-        Args:
-            state: Workflow state with documents and query
-            
-        Returns:
-            AgentResponse with validation results
-        """
-        self.log_execution("Starting evidence validation")
-        
-        query = state.get('query', '')
-        evidence = state.get('evidence', [])
-        documents = state.get('retrieved_documents', [])
-        
-        if not evidence:
-            return AgentResponse(
-                success=True,
-                data={
-                    "validation_passed": False,
-                    "evidence_score": 0.0,
-                    "validation_reason": "No evidence to validate"
-                },
-                next_agent="reasoning",
-                message="Validation skipped: no evidence"
-            )
-        
-        try:
-            # Calculate evidence score
-            evidence_score = self._calculate_evidence_score(documents)
-            
-            # Check for conflicts
-            conflicts = []
-            if len(evidence) >= 2 and settings.conflict_detection_enabled:
-                conflict_result = self.conflict_detector.detect_conflicts(query, evidence)
-                conflicts = conflict_result.get('conflicts', [])
-            
-            # Determine if evidence passes threshold
-            validation_passed = evidence_score >= settings.confidence_threshold
-            
-            # Adjust for conflicts
-            if conflicts:
-                conflict_penalty = len(conflicts) * 0.1
-                evidence_score = max(0.0, evidence_score - conflict_penalty)
-                validation_passed = evidence_score >= settings.confidence_threshold
-            
-            self.log_execution(
-                "Validation complete",
-                {
-                    "score": evidence_score,
-                    "passed": validation_passed,
-                    "conflicts": len(conflicts)
-                }
-            )
-            
-            return AgentResponse(
-                success=True,
-                data={
-                    "validation_passed": validation_passed,
-                    "evidence_score": evidence_score,
-                    "conflict_count": len(conflicts),
-                    "conflicts": conflicts,
-                    "validation_reason": self._get_validation_reason(
-                        evidence_score, validation_passed, conflicts
-                    )
-                },
-                next_agent="reasoning" if validation_passed else "response",
-                message=f"Evidence score: {evidence_score:.2f}",
-                confidence=evidence_score
-            )
-            
-        except Exception as e:
-            logger.error(f"Validation failed: {e}")
-            return AgentResponse(
-                success=False,
-                data={
-                    "error": str(e),
-                    "validation_passed": False,
-                    "evidence_score": 0.0
-                },
-                message=f"Validation error: {str(e)}"
-            )
+def gate_for(score: float) -> Gate:
+    if score < settings.refusal_threshold:
+        return "refusal"
+    if score < settings.confidence_threshold:
+        return "cautious"
+    return "validated"
 
-    def _calculate_evidence_score(
-        self,
-        documents: List[Dict[str, Any]]
-    ) -> float:
-        """Calculate overall evidence quality score"""
+
+class ValidationAgent:
+    @staticmethod
+    def score(documents: list[dict], conflicts: list[Conflict]) -> float:
+        """Chakravyuh averages one or two hits and caps the quantity bonus at 0.15."""
         if not documents:
             return 0.0
-        
         scores = []
         for doc in documents:
-            # Get retrieval score
-            score = doc.get('score', doc.get('rrf_score', 0.0))
-            
-            # Boost for certain modalities
-            modality = doc.get('metadata', {}).get('modality', 'text')
-            if modality == 'audio':
-                score *= 1.1  # Slight boost for audio evidence
-            
-            scores.append(min(score, 1.0))
-        
-        # Weighted average favoring top results
+            boost = 1.1 if doc["payload"]["modality"] == "audio" else 1.0
+            scores.append(min(1.0, doc["score"] * boost))
+        scores.sort(reverse=True)
         if len(scores) >= 3:
-            # Top 3 weighted more heavily
-            weighted_score = (scores[0] * 0.4 + scores[1] * 0.3 + scores[2] * 0.3)
+            base = sum(w * s for w, s in zip((0.4, 0.3, 0.3), scores))
         else:
-            weighted_score = sum(scores) / len(scores)
-        
-        # Boost for having multiple relevant documents
-        quantity_boost = min(len(documents) / 10, 0.15)
-        
-        return min(weighted_score + quantity_boost, 1.0)
+            base = sum(scores) / len(scores)
+        bonus = min(0.15, len(scores) / 10)
+        return round(max(0.0, min(1.0, base + bonus) - 0.1 * len(conflicts)), 8)
 
-    def _get_validation_reason(
-        self,
-        score: float,
-        passed: bool,
-        conflicts: List[Dict]
-    ) -> str:
-        """Generate human-readable validation reason"""
-        reasons = []
-        
-        if passed:
-            reasons.append(f"Evidence score ({score:.2f}) meets threshold")
-        else:
-            reasons.append(f"Evidence score ({score:.2f}) below threshold ({settings.confidence_threshold})")
-        
-        if conflicts:
-            reasons.append(f"{len(conflicts)} conflict(s) detected between sources")
-        
-        return "; ".join(reasons)
+    def execute(self, state):
+        documents = state["retrieved_documents"]
+        excerpts = [{"source": i, "text": doc["payload"]["content"]}
+                    for i, doc in enumerate(documents, 1)]
+        conflicts = detect_conflicts(state["query"], excerpts)
+        score = self.score(documents, conflicts)
+        return {"agent_history": ["validation"], "evidence_score": score,
+                "evidence": context_for(documents, conflicts), "conflicts": conflicts,
+                "gate": gate_for(score) if documents else "refusal"}

@@ -5,6 +5,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements-docker.txt .
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements-docker.txt && pip check
+COPY requirements-gemma.txt .
+RUN --mount=type=cache,target=/root/.cache/pip python -m venv /opt/gemma \
+    && /opt/gemma/bin/pip install -r requirements-gemma.txt && /opt/gemma/bin/pip check
+ENV GEMMA_PYTHON=/opt/gemma/bin/python
 COPY app ./app
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15m --retries=4 \

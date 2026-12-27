@@ -78,9 +78,11 @@ class FileValidator:
 			)
 			return False, error_msg
 		
-		# Note: Size check happens after saving in the endpoint
-		# (can't reliably check size of streaming upload without reading it)
-		
+		if Path(upload_file.filename).name != upload_file.filename or "\\" in upload_file.filename:
+			return False, "Invalid file name"
+		if upload_file.size is None or not 0 < upload_file.size <= self.MAX_SIZE_MB * 1024**2:
+			return False, "File is empty or exceeds the upload limit"
+
 		logger.info(f"[VALIDATOR] Upload file validated: {upload_file.filename}")
 		return True, ""
 

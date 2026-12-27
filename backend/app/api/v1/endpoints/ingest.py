@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.core.logging_config import get_safe_logger
+from app.services.model_manager import ModelUnavailable
 from app.ingestion.orchestrator import IngestionOrchestrator
 from app.ingestion.validators.file_validator import FileValidator
 
@@ -44,9 +45,10 @@ _ingestion_status = {}
 
 
 @router.post("/file", response_model=IngestionResponse)
-async def ingest_file(
+def ingest_file(
     file: UploadFile = File(...),
-    session_id: str = Form(...),
+    session_id: str = Form(..., min_length=1, max_length=256),
+    user_id: str = Form("local", min_length=1, max_length=256),
     chunking_strategy: Optional[str] = Form("semantic"),
     chunk_size: Optional[int] = Form(None),
     chunk_overlap: Optional[int] = Form(None),
@@ -64,6 +66,9 @@ async def ingest_file(
     logger.info(f"Ingesting file: {file.filename}")
     
     # Validate file
+    if not user_id.strip() or not session_id.strip():
+        raise HTTPException(422, "User and session are required")
+    session_id = session_id.strip()
     is_valid, error_message = file_validator.validate_upload(file)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_message)
@@ -87,6 +92,7 @@ async def ingest_file(
         # Build metadata
         metadata = {
             "original_filename": file.filename,
+            "user_id": user_id.strip(),
             "chunking_strategy": chunking_strategy,
         }
         
@@ -118,6 +124,8 @@ async def ingest_file(
         # Clean up on failure
         if file_path.exists():
             file_path.unlink()
+        if isinstance(e, ModelUnavailable):
+            raise
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -125,7 +133,8 @@ async def ingest_file(
 async def ingest_file_async(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    session_id: str = Form(...),
+    session_id: str = Form(..., min_length=1, max_length=256),
+    user_id: str = Form("local", min_length=1, max_length=256),
     chunking_strategy: Optional[str] = Form("semantic"),
 ):
     """
@@ -135,6 +144,9 @@ async def ingest_file_async(
     logger.info(f"[ASYNC] Queuing file for ingestion: {file.filename}")
     
     # Validate file
+    if not user_id.strip() or not session_id.strip():
+        raise HTTPException(422, "User and session are required")
+    session_id = session_id.strip()
     is_valid, error_message = file_validator.validate_upload(file)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_message)
@@ -168,7 +180,8 @@ async def ingest_file_async(
             task_id=task_id,
             file_path=str(file_path),
             session_id=session_id,
-            metadata={"chunking_strategy": chunking_strategy}
+            metadata={"chunking_strategy": chunking_strategy, "user_id": user_id.strip(),
+                      "original_filename": file.filename}
         )
         
         return IngestionStatusResponse(
@@ -182,7 +195,7 @@ async def ingest_file_async(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-async def _process_file_background(
+def _process_file_background(
     task_id: str,
     file_path: str,
     session_id: str,
@@ -232,9 +245,10 @@ async def get_ingestion_status(task_id: str):
 
 
 @router.post("/batch")
-async def ingest_batch(
+def ingest_batch(
     files: List[UploadFile] = File(...),
-    session_id: str = Form(...),
+    session_id: str = Form(..., min_length=1, max_length=256),
+    user_id: str = Form("local", min_length=1, max_length=256),
 ):
     """Ingest multiple files"""
     results = []
@@ -242,9 +256,10 @@ async def ingest_batch(
     for file in files:
         try:
             # Process each file
-            response = await ingest_file(
+            response = ingest_file(
                 file=file,
                 session_id=session_id,
+                user_id=user_id, chunk_size=None, chunk_overlap=None,
                 chunking_strategy="semantic"
             )
             results.append({
@@ -268,12 +283,12 @@ async def ingest_batch(
 
 
 @router.delete("/session/{session_id}")
-async def delete_session_documents(session_id: str):
+async def delete_session_documents(session_id: str, user_id: str = "local"):
     """Delete all documents for a session"""
     try:
         from app.storage.vector_store import VectorStore
         store = VectorStore()
-        result = store.delete_by_session(session_id)
+        result = store.delete_by_session(session_id, user_id)
         return result
     except Exception as e:
         logger.error(f"Failed to delete session {session_id}: {e}")

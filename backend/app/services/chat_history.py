@@ -2,6 +2,8 @@
 Chat History Manager - Persist conversation history
 """
 import json
+import hashlib
+import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from datetime import datetime
@@ -10,6 +12,14 @@ from app.config import settings
 from app.core.logging_config import get_safe_logger
 
 logger = get_safe_logger(__name__)
+
+
+def history_key(user_id: str, session_id: str) -> str:
+    """Keep arbitrary user/session pairs distinct even after filename sanitization."""
+    if user_id == "local" and re.fullmatch(r"session-[0-9]{1,20}-[a-z0-9]{1,32}", session_id):
+        return session_id
+    pair = json.dumps([user_id, session_id]).encode()
+    return hashlib.sha256(pair).hexdigest()
 
 
 class ChatHistoryManager:

@@ -5,7 +5,7 @@ import logging
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Query, Header
 from fastapi.responses import JSONResponse
 
 from app.storage.vector_store import VectorStore
@@ -144,7 +144,8 @@ async def delete_documents_by_source(source_file: str) -> Dict[str, Any]:
 
 @router.get("/debug/images")
 async def debug_image_vectors(
-    session_id: Optional[str] = None,
+    session_id: str,
+    user_id: str = Header("local", alias="X-User-ID"),
     limit: int = Query(default=20, le=100)
 ):
     """
@@ -162,28 +163,13 @@ async def debug_image_vectors(
         )
         
         # Scroll through points to find images
-        scroll_filter = None
-        if session_id:
-            from qdrant_client import models as qmodels
-            scroll_filter = qmodels.Filter(
-                must=[
-                    qmodels.FieldCondition(
-                        key="modality",
-                        match=qmodels.MatchValue(value="image")
-                    )
-                ]
-            )
-        else:
-            from qdrant_client import models as qmodels
-            scroll_filter = qmodels.Filter(
-                must=[
-                    qmodels.FieldCondition(
-                        key="modality",
-                        match=qmodels.MatchValue(value="image")
-                    )
-                ]
-            )
-        
+        from app.storage.vector_store import session_filter
+        from qdrant_client import models
+        scroll_filter = session_filter(user_id, session_id)
+        scroll_filter.must.append(models.FieldCondition(
+            key="modality", match=models.MatchValue(value="image")
+        ))
+
         results, _ = vector_store.qdrant_client.scroll(
             collection_name=vector_store.collection_name,
             scroll_filter=scroll_filter,

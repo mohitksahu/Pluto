@@ -13,6 +13,15 @@ from app.core.logging_config import get_safe_logger
 logger = get_safe_logger(__name__)
 
 
+def session_filter(user_id: str, session_id: str):
+    if not user_id.strip() or not session_id.strip():
+        raise ValueError("User and session are required")
+    return qmodels.Filter(must=[
+        qmodels.FieldCondition(key="user_id", match=qmodels.MatchValue(value=user_id)),
+        qmodels.FieldCondition(key="session_id", match=qmodels.MatchValue(value=session_id)),
+    ])
+
+
 class VectorStore:
     """
     Qdrant Vector Store with multi-vector support
@@ -40,7 +49,7 @@ class VectorStore:
         # Vector configurations for multimodal
         self.vector_config = {
             "text_embedding": qmodels.VectorParams(
-                size=settings.embedding_dimension,  # 512 for CLIP
+                size=settings.embedding_dimension,
                 distance=qmodels.Distance.COSINE
             ),
             "image_embedding": qmodels.VectorParams(
@@ -98,6 +107,7 @@ class VectorStore:
         """Create payload indexes for filtering"""
         index_fields = [
             ("session_id", qmodels.PayloadSchemaType.KEYWORD),
+            ("user_id", qmodels.PayloadSchemaType.KEYWORD),
             ("modality", qmodels.PayloadSchemaType.KEYWORD),
             ("document_topic", qmodels.PayloadSchemaType.KEYWORD),
             ("file_name", qmodels.PayloadSchemaType.KEYWORD),
@@ -384,20 +394,13 @@ class VectorStore:
             "total_results": len(ids)
         }
     
-    def delete_by_session(self, session_id: str) -> Dict[str, Any]:
+    def delete_by_session(self, session_id: str, user_id: str = "local") -> Dict[str, Any]:
         """Delete all documents for a session"""
         try:
             self.qdrant_client.delete(
                 collection_name=self.collection_name,
                 points_selector=qmodels.FilterSelector(
-                    filter=qmodels.Filter(
-                        must=[
-                            qmodels.FieldCondition(
-                                key="session_id",
-                                match=qmodels.MatchValue(value=session_id)
-                            )
-                        ]
-                    )
+                    filter=session_filter(user_id, session_id)
                 )
             )
             logger.info(f"[OK] Deleted documents for session: {session_id}")

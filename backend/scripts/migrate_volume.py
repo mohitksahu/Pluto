@@ -22,6 +22,7 @@ def manifest(root):
 
 def main():
     data = Path("/data")
+    (data / "ollama/vision").mkdir(exist_ok=True)
     pairs = [
         (Path("/old/text"), data / "ollama/text"),
         (Path("/old/vision"), data / "ollama/vision"),
