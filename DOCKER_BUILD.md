@@ -2,8 +2,8 @@
 
 Use Docker Desktop in Linux container mode or a Docker Engine and Compose release supporting volume subpaths.
 Tested with Engine 29.10.2 and Compose 5.8.1. This Linux stack requires
-NVIDIA GPU support in Docker for the CUDA MLX runtime used by the BF16
-EmbeddingGemma 2 model. The optional GPU overlay also accelerates Qwen.
+NVIDIA GPU support in Docker for Qwen and optional bulk embedding. The backend
+uses the NVIDIA utility interface to check free VRAM.
 Run commands in the directory containing `compose.yaml`. No host Python, Node,
 Ollama or Qdrant installation is needed.
 
@@ -46,10 +46,10 @@ Run `docker compose down` to remove the containers and network. The single
 | Service | Work | CPU limit | RAM limit | Variable prefix |
 | --- | --- | ---: | ---: | --- |
 | frontend | Nginx serves React and proxies API calls | 0.5 | 128m | FRONTEND |
-| backend | FastAPI, OCR, Whisper Small and retrieval | 4 | 3g | BACKEND |
+| backend | FastAPI, OCR and CPU model workers | 4 | 5g | BACKEND |
 | qdrant | Vector storage and search | 2 | 1g | QDRANT |
 | ollama-text | Qwen 3.5 4B for text and vision | 4 | 5g | TEXT |
-| ollama-embed | EmbeddingGemma 2 BF16 | 4 | 3g | EMBED |
+| ollama-embed | EmbeddingGemma 2 BF16 bulk GPU worker | 4 | 3g | EMBED |
 | storage-init | Creates volume subdirectories on startup | default | default | fixed |
 | model-init | Installs missing models after both servers are healthy | 0.5 | 128m | fixed |
 
@@ -58,8 +58,7 @@ uses service names on `pluto_default`. Faster-Whisper Small runs on CPU in int8 
 and downloads its weights on first use. Transcripts are embedded by default.
 Set `EMBED_AUDIO_CLIPS=true` to also embed raw audio for recordings up to
 30 seconds whose transcript fits one chunk. Longer recordings use transcript
-vectors only. Each Ollama server runs one request at a time and
-unloads idle weights after two minutes.
+vectors only. Each Ollama server runs one request at a time.
 
 Set overrides in the repository root `.env`. The frontend and backend
 development env files are excluded from the images. Set limits using the
@@ -70,7 +69,7 @@ PLUTO_PORT=5173
 TEXT_MODEL=qwen3.5:4b
 TEXT_CPUS=4
 EMBED_MEMORY=3g
-BACKEND_MEMORY=3g
+BACKEND_MEMORY=5g
 ```
 
 Run `docker compose up -d` to apply changes. `TEXT_MODEL` must support images and structured output. Larger models can require higher memory limits. The limits
@@ -78,32 +77,60 @@ are ceilings. Allow enough Docker VM memory for concurrent workloads and
 check actual usage with `docker stats`. If a service exits with code 137,
 check Docker memory usage and that service's limit.
 
-### NVIDIA acceleration
+### Dynamic model placement
 
-The base configuration reserves GPU access for `ollama-embed`. To accelerate
-Qwen as well, run
+Run one FastAPI process per stack. Its model manager owns both Ollama runners
+and separate CPU worker processes. Installing weights does not start inference.
+The first request to each model pays for loading it. FastAPI, Qdrant and the
+LangGraph workflow remain available after the models unload.
 
-```sh
-docker compose -f compose.yaml -f compose.gpu.yaml up -d
-```
+| Model | Default placement | Idle timeout in seconds |
+| --- | --- | --- |
+| Qwen 3.5 4B text and vision | Ollama GPU, automatic layer placement, 8192 tokens | `QWEN_IDLE_SECONDS=1800` |
+| EmbeddingGemma 2 BF16 | CPU for queries and ordinary ingestion | `GEMMA_IDLE_SECONDS=120` |
+| Faster-Whisper Small | CPU int8, including segment iteration | `WHISPER_IDLE_SECONDS=60` |
+| CLIP ViT-B/32 | Separate CPU vision and text encoders | `CLIP_IDLE_SECONDS=120` |
 
-To keep this with plain `docker compose up -d`, add
-`COMPOSE_FILE=compose.yaml;compose.gpu.yaml` to the root `.env` on Windows.
-Use a colon between filenames on Linux. The overlay sets `QWEN_GPU_LAYERS`
-to 12 by default to leave VRAM for the embedding server on a 6 GB card.
-Use `docker compose exec ollama-text ollama ps` and
-`docker compose exec ollama-embed ollama ps` during inference to check placement.
+Use the root `.env` for overrides and run `docker compose up -d`. The old
+`compose.gpu.yaml` remains compatible. Remove any explicit `QWEN_GPU_LAYERS=12`
+override to use automatic placement. Tesseract runs as a CPU command per image.
+
+- `MODEL_POLL_SECONDS=5` sets the idle and memory check interval. An idle CPU
+  process exits to release framework allocations. Ollama receives `keep_alive=0`
+  and the manager checks the runner list. Disk weights remain in the volume.
+- `RAM_RESERVE_MIB=640` and `VRAM_RESERVE_MIB=384` leave headroom. The backend
+  reads Docker VM memory, the container limit and GPU 0. These estimates cannot
+  guarantee that every request fits. An unavailable required model returns
+  HTTP 503 on synchronous requests. Check the logs before retrying.
+- `BULK_GPU_ENABLED=true` lets a cold EmbeddingGemma worker use Ollama for
+  documents with four or more chunks if Qwen is absent, chat is idle and at
+  least 3000 MiB plus the reserve is free. Otherwise the CPU worker reads the
+  same BF16 tensors through a read-only mount. AVX2 CPUs widen individual
+  linear operations to FP32. A warm CPU worker stays on CPU.
+- `CLIP_ENABLED=true` stores optional compact image features on new Qdrant
+  points. Only image candidates with those features activate the text encoder.
+  CLIP scores compare CLIP vectors only. Earlier uploads remain searchable
+  with Gemma. The first use may download CLIP weights.
+- Interactive answers and query embeddings go first. Image understanding,
+  transcription and bulk ingestion follow. Ingestion yields between model
+  calls. An active native operation can finish safely even if its caller cancels.
+
+Check [model status](http://localhost:5173/api/v1/models/status) for active and
+queued calls, last-use times (Unix seconds), memory estimates in MiB and placement.
+CPU memory is process RSS. GPU model sizes come from Ollama. Check actual GPU
+usage with `docker compose exec ollama-text nvidia-smi`. Inspect lifecycle
+events with `docker compose logs -f backend`.
 
 ## One volume for all persistent data
 
 Docker Desktop lists **pluto_data** under Volumes. The normal stack uses no
-host bind mounts. Each running service sees only its own subdirectories.
+host bind mounts. The backend also reads the embedding directory at `/weights`.
 `storage-init` creates missing directories without clearing existing files.
 
 ```text
 pluto_data/
   backend/
-    models/             Whisper weights and older caches
+    models/             Whisper and CLIP weights
     cache/              backend and Hugging Face caches
     chat_history/       session JSON files
     uploads/            original documents and media

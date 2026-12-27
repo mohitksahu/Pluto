@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     # ===========================================
     # GPU / VRAM BUDGET (RTX 3050 6GB)
     # ===========================================
+    qwen_idle_seconds: int = Field(1800, ge=1)
+    gemma_idle_seconds: int = Field(120, ge=1)
+    whisper_idle_seconds: int = Field(60, ge=1)
+    clip_idle_seconds: int = Field(120, ge=1)
+    model_poll_seconds: int = Field(5, ge=1)
+    model_call_timeout: int = Field(300, ge=1)
+    model_queue_timeout: int = Field(600, ge=1)
+    ram_reserve_mib: int = Field(640, ge=0)
+    vram_reserve_mib: int = Field(384, ge=0)
+    bulk_gpu_enabled: bool = True
+    clip_enabled: bool = True
     total_vram_gb: float = 6.0
     vram_buffer_gb: float = 0.5  # Reserve for OS/display
 

@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Annotated, Literal, TypedDict
 
 from langgraph.graph import END, StateGraph
+from app.services.model_manager import manager
 
 from .agents import (SupervisorAgent, RetrievalAgent, ValidationAgent,
                      ReasoningAgent, ResponseAgent)
@@ -54,10 +55,11 @@ def get_multi_agent_graph():
 
 async def run_multi_agent_query(query: str, session_id: str = "default", top_k: int = 10,
                                 *, user_id="local", chat_history=None, include_sources=True):
-    state = await get_multi_agent_graph().ainvoke({
-        "query": query, "session_id": session_id, "top_k": top_k,
-        "user_id": user_id, "chat_history": chat_history or [], "include_sources": include_sources,
-    })
+    with manager.conversation():
+        state = await get_multi_agent_graph().ainvoke({
+            "query": query, "session_id": session_id, "top_k": top_k,
+            "user_id": user_id, "chat_history": chat_history or [], "include_sources": include_sources,
+        })
     return {"success": True, "response": state["final_response"],
             "evidence_score": state.get("evidence_score", 0.0),
             "agent_history": state["agent_history"],

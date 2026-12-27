@@ -6,6 +6,7 @@ import wave
 from pathlib import Path
 
 from app.config import settings
+from app.services.model_manager import manager, Priority
 from typing import Dict, Any, List, Optional
 from .chunks import chunks as make_chunks
 
@@ -21,18 +22,9 @@ class AudioProcessor(BaseProcessor):
     def __init__(self):
         super().__init__()
         self.supported_extensions = ['.mp3', '.wav', '.m4a', '.ogg', '.flac', '.aac', '.wma']
-        self._whisper_model = None
         self.chunk_size = 512
         self.chunk_overlap = 80
     
-    @property
-    def whisper_model(self):
-        """Lazy load Whisper model"""
-        if self._whisper_model is None:
-            from faster_whisper import WhisperModel
-            self._whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
-        return self._whisper_model
-
     def process(
         self,
         file_path: str,
@@ -44,41 +36,26 @@ class AudioProcessor(BaseProcessor):
         
         logger.info(f"Processing audio: {file_path}")
         
-        if not self.whisper_model:
-            logger.error("[FAIL] Whisper model not available")
-            return []
-        
         try:
-            # Transcribe audio
-            segments, info = self.whisper_model.transcribe(
-                str(file_path),
-                beam_size=5,
-                vad_filter=True
-            )
-            
-            # Collect full transcription
-            full_text = ""
-            for segment in segments:
-                full_text += segment.text + " "
-            
-            full_text = full_text.strip()
-            
+            transcript = manager.run("whisper", Priority.AUDIO, str(file_path))
+            full_text = transcript["text"]
+            duration = transcript["duration"]
             if not full_text:
                 logger.warning(f"No speech detected in {file_path.name}")
                 return []
             
-            logger.info(f"Transcribed {info.duration:.1f}s audio: {len(full_text)} chars")
+            logger.info(f"Transcribed {duration:.1f}s audio: {len(full_text)} chars")
             
             # Create chunks from transcription
             chunks = self._create_chunks(
                 text=full_text,
                 file_path=file_path,
-                duration=info.duration,
+                duration=duration,
                 metadata=metadata
             )
             
             # A short clip can accompany its entire transcript without time alignment.
-            if settings.embed_audio_clips and info.duration <= 30 and len(chunks) == 1:
+            if settings.embed_audio_clips and duration <= 30 and len(chunks) == 1:
                 from faster_whisper.audio import decode_audio
                 pcm = decode_audio(str(file_path), sampling_rate=16000)
                 buf = io.BytesIO()

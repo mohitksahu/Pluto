@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.core.logging_config import get_safe_logger
+from app.services.model_manager import ModelUnavailable
 from app.ingestion.orchestrator import IngestionOrchestrator
 from app.ingestion.validators.file_validator import FileValidator
 
@@ -123,6 +124,8 @@ def ingest_file(
         # Clean up on failure
         if file_path.exists():
             file_path.unlink()
+        if isinstance(e, ModelUnavailable):
+            raise
         raise HTTPException(status_code=500, detail=str(e))
 
 

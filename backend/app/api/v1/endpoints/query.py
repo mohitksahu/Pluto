@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 
 from app.core.logging_config import get_safe_logger
+from app.services.model_manager import ModelUnavailable
 from app.graph.evidence import Gate
 from app.graph.multi_agent_graph import run_multi_agent_query
 from app.services.chat_history import ChatHistoryManager, history_key
@@ -82,6 +83,8 @@ async def query(request: QueryRequest):
             sources=[source.model_dump() for source in result.sources],
         )
         return result
+    except ModelUnavailable:
+        raise
     except Exception as exc:
         logger.error(f"Query failed: {exc}")
         raise HTTPException(status_code=500, detail="Query processing failed") from exc

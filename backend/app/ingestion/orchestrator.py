@@ -6,6 +6,8 @@ from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
 
+from app.services.clip_features import image_feature
+from app.services.model_manager import Priority
 from app.services.ollama_models import embed, generate
 from app.core.logging_config import get_safe_logger
 
@@ -105,6 +107,13 @@ class IngestionOrchestrator:
             
             logger.info(f"[OK] Extracted {len(chunks)} chunks")
             
+            # Run bulk embedding before the first topic call so a cold GPU is
+            # usable without evicting an already resident Qwen.
+            batch_vectors = [
+                vector
+                for i in range(0, len(chunks), 8)
+                for vector in embed([c["content"] for c in chunks[i:i + 8]], bulk=len(chunks) >= 4)
+            ]
             # Extract document knowledge (topic, concepts) using LLM
             document_topic, document_concepts = self._extract_document_knowledge(chunks)
             
@@ -116,6 +125,7 @@ class IngestionOrchestrator:
             # Prepare chunks with EmbeddingGemma 2 embeddings
             prepared = self._prepare_chunks_with_embeddings(
                 chunks=chunks,
+                batch_vectors=batch_vectors,
                 session_id=session_id,
                 document_topic=document_topic,
                 document_concepts=document_concepts,
@@ -196,41 +206,40 @@ class IngestionOrchestrator:
     
     def _extract_document_knowledge(self, chunks):
         info = generate("Identify a short topic and key concepts directly supported by these excerpts.",
-                        {"excerpts": [c["content"] for c in chunks[:8]]}, DocumentInfo,
+                        {"excerpts": [c["content"] for c in chunks[:8]]}, DocumentInfo, priority=Priority.BULK,
                         example={"topic": "Short topic", "concepts": ["term", "another term"]})
         return info.topic, info.concepts
 
-    def _prepare_chunks_with_embeddings(self, chunks, session_id, document_topic,
+    def _prepare_chunks_with_embeddings(self, chunks, batch_vectors, session_id, document_topic,
                                         document_concepts, source_file, metadata):
         source = metadata.get("original_filename") or Path(source_file).name
         user = metadata.get("user_id", "local")
         prepared = []
         image_vectors = {}
         audio_vector = None
-        for offset in range(0, len(chunks), 8):
-            batch = chunks[offset:offset + 8]
-            vectors = embed([c["content"] for c in batch])
-            for index, (chunk, vector) in enumerate(zip(batch, vectors), offset):
-                modality = chunk["modality"]
-                payload = {
-                    "user_id": user, "session": session_id, "session_id": session_id,
-                    "source": source, "source_file": source_file, "file_name": Path(source_file).name,
-                    "modality": modality, "topic": document_topic, "document_topic": document_topic,
-                    "document_concepts": document_concepts, "chunk": index, "chunk_index": index,
-                    "chunk_id": chunk["chunk_id"], "total_chunks": len(chunks),
-                    "content": chunk["content"], "source_type": chunk["source_type"],
-                    "page_number": chunk.get("page_number"), "image_path": chunk.get("image_path"),
-                    "duration": chunk.get("duration"),
-                }
-                point = {"id": chunk["chunk_id"], "payload": payload, "text_embedding": vector}
-                if modality == "image":
-                    image = chunk["image_data"]
-                    if image not in image_vectors:
-                        image_vectors[image] = embed([image])[0]
-                    point["image_embedding"] = image_vectors[image]
-                elif modality == "audio":
-                    if audio_vector is None and chunk.get("audio_data"):
-                        audio_vector = embed([chunk["audio_data"]], media="audio")[0]
-                    point["audio_embedding"] = audio_vector or vector
-                prepared.append(point)
+        for index, (chunk, vector) in enumerate(zip(chunks, batch_vectors, strict=True)):
+            modality = chunk["modality"]
+            payload = {
+                "user_id": user, "session": session_id, "session_id": session_id,
+                "source": source, "source_file": source_file, "file_name": Path(source_file).name,
+                "modality": modality, "topic": document_topic, "document_topic": document_topic,
+                "document_concepts": document_concepts, "chunk": index, "chunk_index": index,
+                "chunk_id": chunk["chunk_id"], "total_chunks": len(chunks),
+                "content": chunk["content"], "source_type": chunk["source_type"],
+                "page_number": chunk.get("page_number"), "image_path": chunk.get("image_path"),
+                "duration": chunk.get("duration"),
+            }
+            point = {"id": chunk["chunk_id"], "payload": payload, "text_embedding": vector}
+            if modality == "image":
+                image = chunk["image_data"]
+                if image not in image_vectors:
+                    image_vectors[image] = (embed([image])[0], image_feature(image))
+                point["image_embedding"], clip = image_vectors[image]
+                if clip:
+                    payload["clip_vit_b32"] = clip
+            elif modality == "audio":
+                if audio_vector is None and chunk.get("audio_data"):
+                    audio_vector = embed([chunk["audio_data"]], media="audio")[0]
+                point["audio_embedding"] = audio_vector or vector
+            prepared.append(point)
         return prepared

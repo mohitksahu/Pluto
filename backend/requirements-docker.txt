@@ -16,3 +16,4 @@ rich>=13
 prometheus-client>=0.20
 langchain-text-splitters>=0.3,<2
 langgraph>=0.3,<2
+psutil>=6,<8

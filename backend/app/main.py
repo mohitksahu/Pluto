@@ -2,7 +2,6 @@ import os
 import logging
 from logging.handlers import RotatingFileHandler
 import warnings
-import shutil
 
 # Suppress warnings
 os.environ["ORT_LOGGING_LEVEL"] = "3"
@@ -27,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
+from app.services.model_manager import ModelUnavailable, manager
 from app.config import settings
 
 console = Console()
@@ -69,12 +69,7 @@ async def lifespan(app: FastAPI):
     
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n")
     
-    from app.services.ollama_models import embed, verify_models
-    verify_models()
-    dimension = len(embed(["startup check"], query=True)[0])
-    console.print(f"EmbeddingGemma 2 ready: {dimension}D vectors")
-    console.print(f"Language and vision: {settings.ollama_model}")
-
+    # Model weights stay cold until a real request needs them.
     # Check vector store
     console.print("\n[yellow]📚 Checking knowledge base...[/yellow]")
     try:
@@ -92,7 +87,11 @@ async def lifespan(app: FastAPI):
     root_logger.info(f"Application version: {settings.app_version}")
     console.print("\n[green][OK] Application startup complete![/green]\n")
     
-    yield
+    await manager.start()
+    try:
+        yield
+    finally:
+        await manager.stop()
     
     console.print("\n[yellow]⏹️  Shutting down...[/yellow]")
     root_logger.info("Shutting down Multimodal RAG System...")
@@ -118,6 +117,16 @@ app.add_middleware(
 
 # GZIP compression
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+@app.get("/api/v1/models/status")
+def model_status():
+    return manager.status()
+
+
+@app.exception_handler(ModelUnavailable)
+async def unavailable(request: Request, exc: ModelUnavailable):
+    return JSONResponse(status_code=503, content={"detail": str(exc)}, headers={"Retry-After": "5"})
 
 
 @app.get("/health")

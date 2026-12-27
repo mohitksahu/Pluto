@@ -44,6 +44,7 @@ services:
 
   ollama-text:
     <<: *ollama
+    gpus: all
     volumes:
       - type: volume
         source: data
@@ -111,15 +112,31 @@ services:
 
   backend:
     build: ./backend
+    gpus: all
     image: pluto-backend:latest
     pull_policy: build
     restart: unless-stopped
     logging: *logging
     cpus: ${BACKEND_CPUS:-4}
-    mem_limit: ${BACKEND_MEMORY:-3g}
+    mem_limit: ${BACKEND_MEMORY:-5g}
     environment:
       <<: *models
       QDRANT_HOST: qdrant
+      GEMMA_MODEL_DIR: /weights
+      NVIDIA_DRIVER_CAPABILITIES: utility
+      OLLAMA_NUM_GPU: "${QWEN_GPU_LAYERS:--1}"
+      QWEN_IDLE_SECONDS: "${QWEN_IDLE_SECONDS:-1800}"
+      GEMMA_IDLE_SECONDS: "${GEMMA_IDLE_SECONDS:-120}"
+      CLIP_IDLE_SECONDS: "${CLIP_IDLE_SECONDS:-120}"
+      WHISPER_IDLE_SECONDS: "${WHISPER_IDLE_SECONDS:-60}"
+      MODEL_POLL_SECONDS: "${MODEL_POLL_SECONDS:-5}"
+      RAM_RESERVE_MIB: "${RAM_RESERVE_MIB:-640}"
+      VRAM_RESERVE_MIB: "${VRAM_RESERVE_MIB:-384}"
+      CLIP_ENABLED: "${CLIP_ENABLED:-true}"
+      BULK_GPU_ENABLED: "${BULK_GPU_ENABLED:-true}"
+      OMP_NUM_THREADS: "3"
+      OPENBLAS_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
       DEBUG: "false"
       XDG_CACHE_HOME: /app/data/cache
       HF_HOME: /app/data/cache/huggingface
@@ -133,6 +150,11 @@ services:
         source: data
         target: /app/data
         volume: {nocopy: true, subpath: backend}
+      - type: volume
+        source: data
+        target: /weights
+        read_only: true
+        volume: {nocopy: true, subpath: ollama/embedding}
     depends_on:
       qdrant:
         condition: service_healthy

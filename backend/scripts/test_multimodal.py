@@ -16,6 +16,13 @@ from qdrant_client import QdrantClient
 from app.config import settings
 from app.ingestion.processors.chunks import chunks
 from app.services import ollama_models
+from app.services.model_manager import manager
+
+
+def fake_run(name, priority, data=None, *, remote=None, bulk=False):
+    if name.startswith("clip"):
+        return [[1] + [0] * 511 for _ in data]
+    return remote("60s")
 
 
 def test_chunks():
@@ -43,7 +50,7 @@ def test_hybrid_search():
 
     row = SimpleNamespace(id=1, payload={"content": "beacon color"},
                           vector={"text_embedding": [1.0, 0.0]})
-    with patch.object(multimodal, "VectorStore") as factory, patch.object(
+    with patch.object(manager, "run", side_effect=fake_run), patch.object(multimodal, "VectorStore") as factory, patch.object(
         ollama_models, "_post", side_effect=fake_ollama
     ) as post:
         store = factory.return_value
@@ -155,6 +162,8 @@ def exercise(client, store, live):
         for vector in point.vector.values():
             assert len(vector) == 512 and np.isclose(np.linalg.norm(vector), 1, atol=1e-5)
         if payload["modality"] == "image":
+            if settings.clip_enabled:
+                assert payload.get("clip_vit_b32"), "CLIP image feature missing"
             assert "725" in payload["content"] and "red" in payload["content"].lower(), payload
         if payload["modality"] == "audio":
             if live and settings.embed_audio_clips:
@@ -173,6 +182,8 @@ def exercise(client, store, live):
         ]:
             response = client.post("/api/v1/query/", json={**pair,"session_id":session,"query":query})
             assert expected in response.json()["response"].lower(), response.text
+            if session == "diagram" and settings.clip_enabled:
+                assert manager.slots["clip_text"].last_used
             print(session, response.json()["response"])
         if os.environ.get("AUDIO_QUESTION"):
             reply = client.post("/api/v1/query/", json={
@@ -205,6 +216,8 @@ def run():
         settings.chat_history_dir = Path(tmp) / "history"
         settings.log_file_path = Path(tmp) / "logs/app.log"
         if not live:
+            patch.object(manager, "_probe").start()
+            patch.object(manager, "run", side_effect=fake_run).start()
             memory = QdrantClient(":memory:")
             patch("qdrant_client.QdrantClient", return_value=memory).start()
             patch.object(ollama_models, "_post", side_effect=fake_ollama).start()

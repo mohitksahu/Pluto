@@ -8,6 +8,7 @@ from rank_bm25 import BM25Plus
 from typing import Annotated
 
 from app.config import settings
+from app.services.clip_features import score_images
 from app.services.ollama_models import embed, generate
 from app.storage.vector_store import VectorStore, session_filter
 
@@ -100,8 +101,7 @@ def search(question, user_id, session_id, limit=10, *, history=()):
     dense = dense_search(store, scope, queries)
     sparse = sparse_search(rows, queries)
     weight = settings.bm25_weight
-    scores = {key: (1 - weight) * dense.get(key, 0) + weight * sparse.get(key, 0)
-              for key in dense.keys() | sparse.keys()}
+    scores = dense.keys() | sparse.keys()
     if not scores:
         return [], queries
 
@@ -109,5 +109,7 @@ def search(question, user_id, session_id, limit=10, *, history=()):
     scope.must.append(models.HasIdCondition(has_id=list(scores)))
     hits, _ = client.scroll(collection_name=store.collection_name, scroll_filter=scope,
                             limit=len(scores), with_payload=True, with_vectors=["text_embedding"])
-    return rerank([{"payload": hit.payload, "score": scores[hit.id],
+    score_images(hits, queries, dense)
+    return rerank([{"payload": hit.payload,
+                    "score": (1 - weight) * dense.get(hit.id, 0) + weight * sparse.get(hit.id, 0),
                     "vector": hit.vector["text_embedding"]} for hit in hits], limit), queries

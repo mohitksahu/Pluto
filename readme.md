@@ -45,7 +45,7 @@ agents. Each request has its own LangGraph state and execution history.
 
 ### Option 1: Docker Deployment (Recommended)
 
-Use Docker Desktop with Linux containers or Docker Engine and Compose with volume subpath support. Enable NVIDIA GPU access for EmbeddingGemma 2 BF16.
+Use Docker Desktop with Linux containers or Docker Engine and Compose with volume subpath support. Enable NVIDIA GPU access for Qwen and optional bulk embedding.
 For an existing three-volume installation, [migrate first](DOCKER_BUILD.md#one-time-migration-from-the-previous-layout).
 For a model upgrade, [read the collection migration note](DOCKER_BUILD.md#upgrading-from-the-single-volume-clip-stack).
 For a new installation run from the repository root.
@@ -85,6 +85,12 @@ source venv/bin/activate  # Linux/Mac
 
 # Install dependencies
 pip install -r requirements-docker.txt
+
+# Separate CPU runtime for the Ollama BF16 weights on Linux x86-64
+python -m venv .gemma
+.gemma/bin/pip install -r requirements-gemma.txt
+export GEMMA_PYTHON="$PWD/.gemma/bin/python"
+export GEMMA_MODEL_DIR="$HOME/.ollama"  # directory containing models/blobs and models/manifests
 
 # Start Qdrant (required)
 docker run --rm -d --label com.docker.compose.project=pluto -p 127.0.0.1:6333:6333 qdrant/qdrant:v1.16.3
@@ -209,13 +215,22 @@ host port. It serves the UI, `/health` and `/api/v1/` on localhost port 5173.
 
 ---
 
+### Model manager
+
+[Model status](http://localhost:5173/api/v1/models/status) shows residency, memory,
+last use and queues. Qwen takes GPU priority. CPU workers for EmbeddingGemma 2,
+Whisper Small and CLIP start on demand and exit after configurable idle periods.
+See [placement and memory settings](DOCKER_BUILD.md#dynamic-model-placement).
+
 ## Agent workflow and API checks
 
 After starting Docker Compose, run these commands in PowerShell from the project root.
-The first checks routing and scoring. The second uses simulated models and in-memory Qdrant. The third
-uses the running models and a temporary collection. The API tests exercise FastAPI.
+The first two check model scheduling and agent routing. The third uses simulated
+models and in-memory Qdrant. Run the final live check only on an idle stack.
+It creates a temporary collection and uses the shared Ollama runners.
 
 ```powershell
+Get-Content -Raw backend/scripts/test_model_manager.py | docker compose exec -T backend python -
 Get-Content -Raw backend/scripts/test_agent_workflow.py | docker compose exec -T backend python -
 Get-Content -Raw backend/scripts/test_multimodal.py | docker compose exec -T backend python -
 Get-Content -Raw backend/scripts/test_multimodal.py | docker compose exec -T -e LIVE=1 backend python -
