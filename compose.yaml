@@ -13,8 +13,7 @@ x-storage-ready: &storage-ready
 
 x-ollama: &ollama
   depends_on: *storage-ready
-  # Ollama 0.30.10
-  image: &ollama-image ollama/ollama@sha256:bfc9c6d53cc6989aa5131a6fde6b162b2802d4d337657f3253b5f69579bddeee
+  image: &ollama-image ollama/ollama:0.40.26
   restart: unless-stopped
   logging: *logging
   environment:
@@ -36,7 +35,7 @@ services:
     logging: *logging
     entrypoint: ["/bin/sh", "-ec"]
     command:
-      - mkdir -p /data/backend /data/ollama/text /data/ollama/vision /data/qdrant/storage /data/qdrant/snapshots
+      - mkdir -p /data/backend /data/ollama/text /data/ollama/embedding /data/qdrant/storage /data/qdrant/snapshots
     volumes:
       - type: volume
         source: data
@@ -51,17 +50,19 @@ services:
         target: /root/.ollama
         volume: {nocopy: true, subpath: ollama/text}
     cpus: ${TEXT_CPUS:-4}
-    mem_limit: ${TEXT_MEMORY:-3g}
+    mem_limit: ${TEXT_MEMORY:-5g}
 
-  ollama-vision:
+  ollama-embed:
     <<: *ollama
+    # Ollama serves this exact BF16 model via CUDA MLX on Linux.
+    gpus: all
     volumes:
       - type: volume
         source: data
         target: /root/.ollama
-        volume: {nocopy: true, subpath: ollama/vision}
-    cpus: ${VISION_CPUS:-4}
-    mem_limit: ${VISION_MEMORY:-4g}
+        volume: {nocopy: true, subpath: ollama/embedding}
+    cpus: ${EMBED_CPUS:-4}
+    mem_limit: ${EMBED_MEMORY:-3g}
 
   model-init:
     image: *ollama-image
@@ -72,19 +73,19 @@ services:
     depends_on:
       ollama-text:
         condition: service_healthy
-      ollama-vision:
+      ollama-embed:
         condition: service_healthy
     environment: &models
       OLLAMA_HOST: http://ollama-text:11434
-      OLLAMA_MODEL: ${TEXT_MODEL:-llama3.2:1b}
-      OLLAMA_VISION_HOST: http://ollama-vision:11434
-      OLLAMA_VISION_MODEL: ${VISION_MODEL:-moondream:1.8b}
+      OLLAMA_MODEL: ${TEXT_MODEL:-qwen3.5:4b}
+      OLLAMA_EMBED_HOST: http://ollama-embed:11434
+      OLLAMA_EMBEDDING_MODEL: embeddinggemma-2:740m-bf16
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
         ollama show "$$OLLAMA_MODEL" >/dev/null || ollama pull "$$OLLAMA_MODEL"
-        export OLLAMA_HOST="$$OLLAMA_VISION_HOST"
-        ollama show "$$OLLAMA_VISION_MODEL" >/dev/null || ollama pull "$$OLLAMA_VISION_MODEL"
+        export OLLAMA_HOST="$$OLLAMA_EMBED_HOST"
+        ollama show "$$OLLAMA_EMBEDDING_MODEL" >/dev/null || ollama pull "$$OLLAMA_EMBEDDING_MODEL"
 
   qdrant:
     depends_on: *storage-ready
@@ -122,7 +123,8 @@ services:
       DEBUG: "false"
       XDG_CACHE_HOME: /app/data/cache
       HF_HOME: /app/data/cache/huggingface
-      FASTEMBED_CACHE_PATH: /app/data/models
+      EMBED_AUDIO_CLIPS: "${EMBED_AUDIO_CLIPS:-false}"
+      COLLECTION_NAME: pluto_embeddinggemma2_512
       HF_HUB_CACHE: /app/data/models
       HF_HUB_DISABLE_XET: "1"
       HF_HUB_DOWNLOAD_TIMEOUT: "120"

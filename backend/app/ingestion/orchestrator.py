@@ -1,12 +1,19 @@
 """
 Ingestion Orchestrator - Routes files to appropriate processors and stores embeddings
 """
-import uuid
 from pathlib import Path
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Any, Dict, Optional
 
-from app.config import settings
+from pydantic import BaseModel, Field
+
+from app.services.linear_models import embed, generate
 from app.core.logging_config import get_safe_logger
+
+
+class DocumentInfo(BaseModel):
+    topic: str = Field(min_length=1)
+    concepts: list[str]
+
 
 logger = get_safe_logger(__name__)
 
@@ -15,7 +22,7 @@ class IngestionOrchestrator:
     """
     Orchestrates the document ingestion pipeline:
     1. Routes files to appropriate processor
-    2. Generates CLIP embeddings for all content
+    2. Generates EmbeddingGemma 2 embeddings for all content
     3. Stores in Qdrant vector database with metadata
     """
     
@@ -32,9 +39,7 @@ class IngestionOrchestrator:
             return
         
         self._vector_store = None
-        self._embeddings_manager = None
         self._processors = None
-        self._llm = None
         
         IngestionOrchestrator._initialized = True
         logger.info("[OK] IngestionOrchestrator initialized")
@@ -45,13 +50,6 @@ class IngestionOrchestrator:
             from app.storage.vector_store import VectorStore
             self._vector_store = VectorStore()
         return self._vector_store
-    
-    @property
-    def embeddings_manager(self):
-        if self._embeddings_manager is None:
-            from app.embeddings.manager import EmbeddingsManager
-            self._embeddings_manager = EmbeddingsManager()
-        return self._embeddings_manager
     
     @property
     def processors(self):
@@ -67,16 +65,6 @@ class IngestionOrchestrator:
             }
         return self._processors
     
-    @property
-    def llm(self):
-        if self._llm is None:
-            try:
-                from app.reasoning.llm.ollama_reasoner import OllamaReasoner
-                self._llm = OllamaReasoner()
-            except Exception as e:
-                logger.warning(f"[WARN] Ollama init failed: {e}")
-        return self._llm
-    
     def ingest_and_store(
         self,
         file_path: str,
@@ -88,7 +76,7 @@ class IngestionOrchestrator:
         Main ingestion pipeline:
         1. Determine file type and get processor
         2. Process file into chunks
-        3. Generate CLIP embeddings
+        3. Generate EmbeddingGemma 2 embeddings
         4. Store in Qdrant with metadata
         """
         file_path = Path(file_path)
@@ -118,16 +106,14 @@ class IngestionOrchestrator:
             logger.info(f"[OK] Extracted {len(chunks)} chunks")
             
             # Extract document knowledge (topic, concepts) using LLM
-            document_topic, document_concepts = self._extract_document_knowledge(
-                chunks, file_path
-            )
+            document_topic, document_concepts = self._extract_document_knowledge(chunks)
             
             logger.info(f"[STATS] Document metadata:")
             logger.info(f"  [TAG] Topic: '{document_topic}'")
             if document_concepts:
                 logger.info(f"  [KEY] Concepts: {document_concepts[:5]}...")
             
-            # Prepare chunks with CLIP embeddings
+            # Prepare chunks with EmbeddingGemma 2 embeddings
             prepared = self._prepare_chunks_with_embeddings(
                 chunks=chunks,
                 session_id=session_id,
@@ -208,167 +194,43 @@ class IngestionOrchestrator:
         processor_type = extension_map.get(suffix, 'text')
         return self.processors[processor_type]
     
-    def _extract_document_knowledge(
-        self,
-        chunks: List[Dict[str, Any]],
-        file_path: Path
-    ) -> Tuple[str, List[str]]:
-        """Extract topic and concepts using LLM"""
-        # Collect text samples
-        samples = []
-        for chunk in chunks[:5]:
-            content = chunk.get('content', '')
-            if content and len(content) > 30:
-                samples.append(content[:400])
-        
-        combined = " ".join(samples)
-        
-        if not combined or len(combined) < 50:
-            return self._topic_from_filename(file_path), []
-        
-        # Try LLM extraction
-        if self.llm:
-            try:
-                logger.info("  [ANALYZE] Extracting topic with LLM...")
-                
-                prompt = f"""Analyze this document and extract:
-1. TOPIC: Main subject (2-4 words)
-2. CONCEPTS: Key terms (5-10 single words)
+    def _extract_document_knowledge(self, chunks):
+        info = generate("Identify a short topic and key concepts directly supported by these excerpts.",
+                        {"excerpts": [c["content"] for c in chunks[:8]]}, DocumentInfo,
+                        example={"topic": "Short topic", "concepts": ["term", "another term"]})
+        return info.topic, info.concepts
 
-Text: {combined[:1500]}
-
-Format:
-TOPIC: <topic>
-CONCEPTS: <word1>, <word2>, ...
-
-Response:"""
-                
-                response = self.llm.generate(prompt, max_tokens=100, temperature=0.1)
-                topic, concepts = self._parse_llm_response(response, file_path)
-                
-                if topic:
-                    logger.info(f"  [OK] LLM extracted topic: '{topic}' with {len(concepts)} concepts")
-                    return topic, concepts
-                    
-            except Exception as e:
-                logger.warning(f"  [WARN] LLM extraction failed: {e}")
-        
-        return self._topic_from_filename(file_path), []
-    
-    def _parse_llm_response(
-        self, response: str, file_path: Path
-    ) -> Tuple[str, List[str]]:
-        """Parse LLM topic/concepts response"""
-        topic = None
-        concepts = []
-        
-        for line in response.split('\n'):
-            line = line.strip()
-            if line.upper().startswith('TOPIC:'):
-                topic = line.split(':', 1)[1].strip().strip('"\'')
-            elif line.upper().startswith('CONCEPTS:'):
-                parts = line.split(':', 1)[1].strip()
-                concepts = [c.strip().lower() for c in parts.split(',') if c.strip()]
-        
-        if not topic or topic.lower() in ['unknown', 'none', '']:
-            topic = self._topic_from_filename(file_path)
-        
-        return topic, concepts[:15]
-    
-    def _topic_from_filename(self, file_path: Path) -> str:
-        """Extract topic from filename"""
-        name = file_path.stem
-        name = name.replace('_', ' ').replace('-', ' ')
-        # Remove UUID prefixes
-        parts = name.split()
-        if parts and len(parts[0]) == 8 and parts[0].isalnum():
-            parts = parts[1:]
-        return ' '.join(word.capitalize() for word in parts) or "General Document"
-    
-    def _prepare_chunks_with_embeddings(
-        self,
-        chunks: List[Dict[str, Any]],
-        session_id: str,
-        document_topic: str,
-        document_concepts: List[str],
-        source_file: str,
-        metadata: Dict[str, Any]
-    ) -> List[Dict[str, Any]]:
-        """
-        Prepare chunks with CLIP embeddings:
-        - Text content -> text embedding
-        - Image data -> image embedding
-        - Audio transcription -> text embedding
-        """
+    def _prepare_chunks_with_embeddings(self, chunks, session_id, document_topic,
+                                        document_concepts, source_file, metadata):
+        source = metadata.get("original_filename") or Path(source_file).name
+        user = metadata.get("user_id", "local")
         prepared = []
-        total = len(chunks)
-        
-        for i, chunk in enumerate(chunks):
-            try:
-                content = chunk.get('content', '')
-                modality = chunk.get('modality', 'text')
-                chunk_id = chunk.get('chunk_id', str(uuid.uuid4()))
-                
-                # Generate embeddings using CLIP
-                text_embedding = None
-                image_embedding = None
-                
-                # 1. Text embedding (for text content - works for all modalities)
-                if content and len(content.strip()) > 10:
-                    try:
-                        text_embedding = self.embeddings_manager.embed_text(content)
-                    except Exception as e:
-                        logger.warning(f"[WARN] Text embedding failed for chunk {i}: {e}")
-                
-                # 2. Image embedding (only for image modality with image_data)
-                if chunk.get('image_data'):
-                    try:
-                        image_embedding = self.embeddings_manager.embed_image_bytes(
-                            chunk['image_data']
-                        )
-                    except Exception as e:
-                        logger.warning(f"[WARN] Image embedding failed for chunk {i}: {e}")
-                
-                # Skip if no embeddings generated
-                if text_embedding is None and image_embedding is None:
-                    logger.warning(f"[SKIP] No embeddings for chunk {i}")
-                    continue
-                
-                # Build rich payload with metadata for retrieval/justification
+        image_vectors = {}
+        audio_vector = None
+        for offset in range(0, len(chunks), 8):
+            batch = chunks[offset:offset + 8]
+            vectors = embed([c["content"] for c in batch])
+            for index, (chunk, vector) in enumerate(zip(batch, vectors), offset):
+                modality = chunk["modality"]
                 payload = {
-                    'chunk_id': chunk_id,
-                    'content': content[:5000],  # Limit content size
-                    'modality': modality,
-                    'source_type': chunk.get('source_type', modality),
-                    'source_file': source_file,
-                    'file_name': Path(source_file).name,
-                    'session_id': session_id,
-                    'document_topic': document_topic,
-                    'document_concepts': document_concepts,
-                    'chunk_index': i,
-                    'total_chunks': total,
+                    "user_id": user, "session": session_id, "session_id": session_id,
+                    "source": source, "source_file": source_file, "file_name": Path(source_file).name,
+                    "modality": modality, "topic": document_topic, "document_topic": document_topic,
+                    "document_concepts": document_concepts, "chunk": index, "chunk_index": index,
+                    "chunk_id": chunk["chunk_id"], "total_chunks": len(chunks),
+                    "content": chunk["content"], "source_type": chunk["source_type"],
+                    "page_number": chunk.get("page_number"), "image_path": chunk.get("image_path"),
+                    "duration": chunk.get("duration"),
                 }
-                
-                # Add processor-specific metadata for source justification
-                metadata_keys = [
-                    'page_number', 'total_pages', 'pdf_id', 'source_pdf',
-                    'image_path', 'image_filename', 'width', 'height', 
-                    'description', 'ocr_text', 'ocr_confidence',
-                    'transcription', 'duration',
-                ]
-                for key in metadata_keys:
-                    if key in chunk:
-                        payload[key] = chunk[key]
-                
-                prepared.append({
-                    'id': chunk_id,
-                    'text_embedding': text_embedding,
-                    'image_embedding': image_embedding,
-                    'audio_embedding': None,  # Audio uses text embedding of transcription
-                    'payload': payload
-                })
-                
-            except Exception as e:
-                logger.error(f"[FAIL] Chunk {i} preparation failed: {e}")
-        
+                point = {"id": chunk["chunk_id"], "payload": payload, "text_embedding": vector}
+                if modality == "image":
+                    image = chunk["image_data"]
+                    if image not in image_vectors:
+                        image_vectors[image] = embed([image])[0]
+                    point["image_embedding"] = image_vectors[image]
+                elif modality == "audio":
+                    if audio_vector is None and chunk.get("audio_data"):
+                        audio_vector = embed([chunk["audio_data"]], media="audio")[0]
+                    point["audio_embedding"] = audio_vector or vector
+                prepared.append(point)
         return prepared

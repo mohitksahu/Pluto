@@ -11,7 +11,7 @@ import { getSessionId } from './sessionService';
 export const uploadSingleFile = async (file, options = {}) => {
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('session_id', getSessionId());  // Add this line
+  formData.append('session_id', getSessionId());
   
   // Add optional parameters
   if (options.chunking_strategy) {
@@ -55,6 +55,7 @@ export const uploadSingleFile = async (file, options = {}) => {
 export const uploadBatchFiles = async (files, options = {}) => {
   const formData = new FormData();
   
+  formData.append('session_id', getSessionId());
   files.forEach(file => {
     formData.append('files', file);
   });

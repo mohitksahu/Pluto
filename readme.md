@@ -9,66 +9,32 @@
   <img src="https://img.shields.io/badge/Version-2.0.0-purple" alt="Version">
 </p>
 
-A robust **Multimodal Retrieval-Augmented Generation (RAG)** system designed to ingest, store, retrieve, and generate responses from heterogeneous real-world data sources including text documents (PDF, DOC, TXT), images (scans, diagrams, photographs), and audio recordings.
+Pluto uses FastAPI, Ollama and Qdrant for linear multimodal retrieval.
+The API calls the standalone `SynthesisAgent` directly. The five-agent LangGraph
+workflow is inactive.
 
----
+### Active pipeline
 
-## ✨ Key Features
-
-| Feature | Description |
-|---------|-------------|
-| 🔄 **Multimodal Ingestion** | Process text, images, and audio with modality-specific pipelines |
-| 🧠 **Unified Embeddings** | CLIP-based embeddings for cross-modal semantic alignment |
-| 🎯 **Intent-Aware Retrieval** | Dynamic modality selection based on query analysis |
-| 📊 **Evidence Grounding** | Responses strictly grounded in retrieved evidence |
-| ⚡ **GPU Acceleration** | Optimized for NVIDIA RTX GPUs (tested on RTX 3050 6GB) |
-| 🔍 **Hybrid Search** | BM25 + vector search with MMR reranking |
-| 🤖 **LangGraph Orchestration** | Multi-agent workflow for complex reasoning |
-| 🛡️ **Hallucination Prevention** | Refusal logic when evidence is insufficient |
-| 💬 **Chat History** | Persistent session-based conversation management |
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                              PLUTO SYSTEM                               │
-├─────────────────┬─────────────────────────────┬─────────────────────────┤
-│    Frontend     │         Backend             │       Data Layer        │
-│    (React)      │        (FastAPI)            │                         │
-├─────────────────┼─────────────────────────────┼─────────────────────────┤
-│                 │                             │                         │
-│  • Dashboard    │  ┌─────────────────────┐    │   ┌─────────────────┐   │
-│  • File Upload  │  │   LangGraph Agent   │    │   │     Qdrant      │   │
-│  • Chat UI      │  │   ┌───────────────┐ │    │   │   Vector DB     │   │
-│  • Sessions     │  │   │Query Analysis │ │◄───┼──►│                 │   │
-│                 │  │   └───────────────┘ │    │   │  • Embeddings   │   │
-│  React 18       │  │   ┌───────────────┐ │    │   │  • Metadata     │   │
-│  Tailwind CSS   │  │   │  Retrieval    │ │    │   │  • Documents    │   │
-│  Framer Motion  │  │   └───────────────┘ │    │   └─────────────────┘   │
-│  Three.js       │  │   ┌───────────────┐ │    │                         │
-│                 │  │   │  Generation   │ │    │   ┌─────────────────┐   │
-│                 │  │   └───────────────┘ │    │   │     Ollama      │   │
-│                 │  └─────────────────────┘    │   │   (LLM Server)  │   │
-│                 │                             │   │                 │   │
-│                 │  ┌─────────────────────┐    │   │  • Llama 3.2    │   │
-│                 │  │   Ingestion Engine  │    │   │  • Mistral      │   │
-│                 │  │   • PDF Processor   │    │   └─────────────────┘   │
-│                 │  │   • Image OCR       │    │                         │
-│                 │  │   • Audio Whisper   │    │                         │
-│                 │  └─────────────────────┘    │                         │
-└─────────────────┴─────────────────────────────┴─────────────────────────┘
-```
-
----
+1. Validate uploads and extract text, PDF pages and embedded images, OCR,
+   Qwen visual descriptions or Whisper transcripts. Split into 512-character
+   windows with 50 characters of text overlap, 32 for images and 80 for audio.
+2. Extract topics and concepts. Index normalized 512-dimensional EmbeddingGemma 2
+   vectors in the cosine collection `pluto_embeddinggemma2_512`.
+3. Search the user's session with the original question and two paraphrases.
+   Fuse dense scores (0.35 cutoff) and BM25 scores at 70/30, deduplicate
+   and use MMR with lambda 0.7 to select up to ten of twenty candidates.
+4. Qwen selects exact passages from up to 4,000 characters of evidence.
+   The API verifies quotes against the cited chunks or refuses. Recent history
+   can resolve references. Confidence is the highest cited retrieval score,
+   not a probability of correctness.
 
 ## 🚀 Quick Start
 
 ### Option 1: Docker Deployment (Recommended)
 
-Use Docker Desktop with Linux containers or Docker Engine and Compose with volume subpath support.
+Use Docker Desktop with Linux containers or Docker Engine and Compose with volume subpath support. Enable NVIDIA GPU access for EmbeddingGemma 2 BF16.
 For an existing three-volume installation, [migrate first](DOCKER_BUILD.md#one-time-migration-from-the-previous-layout).
+For a model upgrade, [read the collection migration note](DOCKER_BUILD.md#upgrading-from-the-single-volume-clip-stack).
 For a new installation run from the repository root.
 
 ```bash
@@ -88,6 +54,11 @@ permanently deletes all of that data.**
 
 Use Python 3.11+, Node.js 22, Ollama and Docker for Qdrant. Stop the Compose stack before using the same ports.
 
+Install Tesseract and Ollama with support for EmbeddingGemma 2 BF16.
+Pull both models in the Ollama setup section before starting the backend.
+Remove legacy CLIP and Llama overrides from the development environment.
+Use a new `COLLECTION_NAME` such as `pluto_embeddinggemma2_512`.
+
 #### 1. Backend Setup
 
 ```bash
@@ -100,7 +71,7 @@ source venv/bin/activate  # Linux/Mac
 .\venv\Scripts\activate   # Windows
 
 # Install dependencies
-pip install -r requirements.txt
+pip install -r requirements-docker.txt
 
 # Start Qdrant (required)
 docker run --rm -d --label com.docker.compose.project=pluto -p 127.0.0.1:6333:6333 qdrant/qdrant:v1.16.3
@@ -128,7 +99,8 @@ npm run dev
 ```bash
 # Install Ollama (https://ollama.ai)
 # Then pull the model
-ollama pull llama3.2:1b
+ollama pull qwen3.5:4b
+ollama pull embeddinggemma-2:740m-bf16
 
 # Verify it's running
 ollama list
@@ -153,7 +125,7 @@ Pluto/
 │   │   │   └── retrievers/    # BM25, hybrid, MMR
 │   │   ├── reasoning/         # LLM reasoning
 │   │   │   └── llm/           # Ollama integration
-│   │   ├── embeddings/        # CLIP embeddings
+│   │   ├── embeddings/        # Legacy embedding adapters
 │   │   └── storage/           # Vector store (Qdrant)
 │   ├── scripts/               # Utility scripts
 │   └── requirements.txt
@@ -178,39 +150,18 @@ Pluto/
 
 ## 🔌 API Endpoints
 
-### Ingestion
-
 | Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/v1/ingest/upload` | Upload and process files |
-| `GET` | `/api/v1/ingest/status/{job_id}` | Check ingestion status |
-| `DELETE` | `/api/v1/ingest/{doc_id}` | Delete a document |
+| --- | --- | --- |
+| POST | `/api/v1/ingest/file` | Multipart upload with file, session_id and optional user_id |
+| POST | `/api/v1/ingest/batch` | Multiple files in the same session |
+| POST | `/api/v1/query/` | JSON with query, session_id and optional user_id |
+| GET | `/api/v1/session/info` | Session topics and chat metadata |
+| DELETE | `/api/v1/session/clear` | Clear session history and vectors |
+| GET | `/api/v1/vector/stats` | Collection-wide counts |
 
-### Query
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/v1/query` | Submit a query |
-| `POST` | `/api/v1/query/stream` | Stream query response |
-| `GET` | `/api/v1/query/history` | Get query history |
-
-### Session
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/v1/session/create` | Create a new session |
-| `GET` | `/api/v1/session/{id}` | Get session details |
-| `DELETE` | `/api/v1/session/{id}` | Delete a session |
-
-### Vector Store
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/v1/vector/info` | Get collection info |
-| `GET` | `/api/v1/vector/search` | Direct vector search |
-| `DELETE` | `/api/v1/vector/reset` | Reset vector store |
-
----
+Session routes use `X-Session-ID` and optional `X-User-ID`. The single-user
+UI defaults to `local`. Caller-provided IDs partition data but do not authenticate users.
+Keep the service local unless an authenticated layer supplies these identities.
 
 ## ⚙️ Configuration
 
@@ -221,75 +172,18 @@ Pluto/
 | `QDRANT_HOST` | `localhost` | Qdrant server host |
 | `QDRANT_PORT` | `6333` | Qdrant server port |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL |
-| `OLLAMA_MODEL` | `llama3.2:1b` | LLM model to use |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | LLM model to use |
 | `LOG_LEVEL` | `INFO` | Logging verbosity |
 | `DEBUG` | `true` | Debug mode |
-
-### GPU / VRAM Configuration
-
-The system is optimized for RTX 3050 6GB but scales to other GPUs:
-
-```
-VRAM Allocation (6GB):
-├── Ollama LLM (1B): ~1.5GB
-├── CLIP Embeddings: ~0.8GB
-├── Whisper (base):  ~0.5GB
-├── Qdrant/Other:    ~0.5GB
-└── Buffer:          ~0.5GB
-    Total: ~3.8GB
-```
-
----
-
-## 🔄 LangGraph Workflow
-
-```
-┌──────────────┐
-│ Query Input  │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│Query Analysis│ ◄─── Intent detection, modality routing
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ Compat. Gate │ ◄─── Topic-concept compatibility check
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│  Retrieval   │ ◄─── Hybrid search (BM25 + Vector + MMR)
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│Evidence Grade│ ◄─── GPU-accelerated relevance scoring
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│  Conflict    │ ◄─── Detect contradictory evidence
-│  Detection   │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐     ┌──────────────┐
-│  Generation  │ OR  │   Refusal    │ ◄─── If evidence insufficient
-└──────────────┘     └──────────────┘
-```
-
----
 
 ## 📊 ML Models
 
 | Component | Model | Purpose |
 |-----------|-------|---------|
-| **Embeddings** | CLIP ViT-B/32 | Multimodal embeddings |
-| **Transcription** | Whisper Base | Audio-to-text |
-| **LLM** | Llama 3.2 1B (via Ollama) | Response generation |
-| **Reranking** | Cross-Encoder | Result reranking |
+| **Embeddings** | EmbeddingGemma 2 BF16 | Multimodal embeddings |
+| **Transcription** | Whisper Small CPU int8 | Audio-to-text |
+| **LLM** | Qwen 3.5 4B (8192 tokens) | Language and vision |
+| **Reranking** | MMR | Result diversity |
 | **BM25** | rank-bm25 | Sparse retrieval |
 
 ---
@@ -297,51 +191,23 @@ VRAM Allocation (6GB):
 ## 🐳 Docker Services
 
 The `pluto` project groups `frontend`, `backend`, `qdrant`, `ollama-text`,
-`ollama-vision` and the one-shot `storage-init` and `model-init` services. Only Nginx publishes a
+`ollama-embed` and the one-shot `storage-init` and `model-init` services. Only Nginx publishes a
 host port. It serves the UI, `/health` and `/api/v1/` on localhost port 5173.
 
 ---
 
-## 🧪 Running Tests
+## Linear API checks
 
-```bash
-cd backend
+After starting Docker Compose, run these commands in PowerShell from the project root.
+The first uses deterministic model responses and in-memory Qdrant. The second
+uses the running models and a temporary collection. Both exercise FastAPI.
 
-# Test ingestion pipeline
-python scripts/test_ingestion.py
-
-# Test chat history
-python scripts/test_chat_history.py
-
-# Test Ollama connection
-python scripts/test_ollama.py
-
-# Benchmark performance
-python scripts/benchmark_performance.py
-
-# Check Ollama GPU usage
-python scripts/check_ollama_gpu.py
+```powershell
+Get-Content -Raw backend/scripts/test_linear.py | docker compose exec -T backend python -
+Get-Content -Raw backend/scripts/test_linear.py | docker compose exec -T -e LIVE=1 backend python -
 ```
 
----
-
-## 📈 Performance
-
-### GPU Acceleration Benefits
-
-| Component | CPU | GPU | Speedup |
-|-----------|-----|-----|---------|
-| CLIP Embeddings | ~500ms | ~50ms | **10x** |
-| Whisper Transcription | ~30s/min | ~6s/min | **5x** |
-| Vector Search (Qdrant) | ~10ms | ~10ms | N/A |
-
-### Recommended Hardware
-
-- **Minimum**: 8GB RAM, 4-core CPU
-- **Recommended**: 16GB RAM, RTX 3050+ (6GB VRAM)
-- **Optimal**: 32GB RAM, RTX 3080+ (10GB+ VRAM)
-
----
+Add `-e TEST_WAV=/path/inside/container.wav` before `backend` to include spoken audio.
 
 ## 🤝 Contributing
 

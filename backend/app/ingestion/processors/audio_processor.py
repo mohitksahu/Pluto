@@ -1,13 +1,16 @@
 """
 Audio Processor - Transcribe audio using Whisper and create text embeddings
 """
+import io
+import wave
 from pathlib import Path
+
+from app.config import settings
 from typing import Dict, Any, List, Optional
-import uuid
+from .chunks import chunks as make_chunks
 
 from app.core.logging_config import get_safe_logger
 from app.ingestion.processors.base_processor import BaseProcessor
-from app.config import settings
 
 logger = get_safe_logger(__name__)
 
@@ -20,28 +23,16 @@ class AudioProcessor(BaseProcessor):
         self.supported_extensions = ['.mp3', '.wav', '.m4a', '.ogg', '.flac', '.aac', '.wma']
         self._whisper_model = None
         self.chunk_size = 512
-        self.chunk_overlap = 50
+        self.chunk_overlap = 80
     
     @property
     def whisper_model(self):
         """Lazy load Whisper model"""
         if self._whisper_model is None:
-            try:
-                from faster_whisper import WhisperModel
-                
-                # Use CPU with int8 for VRAM efficiency
-                self._whisper_model = WhisperModel(
-                    "base",
-                    device="cpu",
-                    compute_type="int8"
-                )
-                logger.info("[OK] Faster-Whisper model loaded (CPU, int8)")
-            except Exception as e:
-                logger.error(f"[FAIL] Whisper init failed: {e}")
-                self._whisper_model = False
-        
-        return self._whisper_model if self._whisper_model else None
-    
+            from faster_whisper import WhisperModel
+            self._whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
+        return self._whisper_model
+
     def process(
         self,
         file_path: str,
@@ -62,7 +53,6 @@ class AudioProcessor(BaseProcessor):
             segments, info = self.whisper_model.transcribe(
                 str(file_path),
                 beam_size=5,
-                language="en",
                 vad_filter=True
             )
             
@@ -87,95 +77,21 @@ class AudioProcessor(BaseProcessor):
                 metadata=metadata
             )
             
+            # A short clip can accompany its entire transcript without time alignment.
+            if settings.embed_audio_clips and info.duration <= 30 and len(chunks) == 1:
+                from faster_whisper.audio import decode_audio
+                pcm = decode_audio(str(file_path), sampling_rate=16000)
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as wav:
+                    wav.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+                    wav.writeframes((pcm.clip(-1, 1) * 32767).astype("<i2").tobytes())
+                chunks[0]["audio_data"] = buf.getvalue()
             return chunks
             
         except Exception as e:
             logger.error(f"[FAIL] Audio processing failed: {e}")
             raise
     
-    def _create_chunks(
-        self,
-        text: str,
-        file_path: Path,
-        duration: float,
-        metadata: Dict[str, Any]
-    ) -> List[Dict[str, Any]]:
-        """Create chunks from transcription"""
-        chunks = []
-        
-        # Single chunk if short
-        if len(text) <= self.chunk_size:
-            chunks.append({
-                'chunk_id': str(uuid.uuid4()),
-                'content': text,
-                'modality': 'audio',
-                'source_type': 'audio',
-                'chunk_index': 0,
-                'total_chunks': 1,
-                'file_name': file_path.name,
-                'file_path': str(file_path),
-                'file_size': file_path.stat().st_size,
-                'processor_type': 'AudioProcessor',
-                'duration': duration,
-                'transcription': text,
-            })
-            return chunks
-        
-        # Split into chunks
-        words = text.split()
-        current_chunk = []
-        current_length = 0
-        chunk_index = 0
-        
-        for word in words:
-            word_length = len(word)
-            
-            if current_length + word_length > self.chunk_size and current_chunk:
-                chunk_text = ' '.join(current_chunk)
-                chunks.append({
-                    'chunk_id': str(uuid.uuid4()),
-                    'content': chunk_text,
-                    'modality': 'audio',
-                    'source_type': 'audio',
-                    'chunk_index': chunk_index,
-                    'file_name': file_path.name,
-                    'file_path': str(file_path),
-                    'file_size': file_path.stat().st_size,
-                    'processor_type': 'AudioProcessor',
-                    'duration': duration,
-                    'transcription': chunk_text,
-                })
-                
-                # Keep overlap
-                overlap_words = current_chunk[-5:] if len(current_chunk) > 5 else []
-                current_chunk = overlap_words
-                current_length = sum(len(w) for w in overlap_words)
-                chunk_index += 1
-            
-            current_chunk.append(word)
-            current_length += word_length + 1
-        
-        # Final chunk
-        if current_chunk:
-            chunk_text = ' '.join(current_chunk)
-            chunks.append({
-                'chunk_id': str(uuid.uuid4()),
-                'content': chunk_text,
-                'modality': 'audio',
-                'source_type': 'audio',
-                'chunk_index': chunk_index,
-                'file_name': file_path.name,
-                'file_path': str(file_path),
-                'file_size': file_path.stat().st_size,
-                'processor_type': 'AudioProcessor',
-                'duration': duration,
-                'transcription': chunk_text,
-            })
-        
-        # Update totals
-        total = len(chunks)
-        for chunk in chunks:
-            chunk['total_chunks'] = total
-        
-        logger.info(f"Audio transcription split into {total} chunks")
-        return chunks
+    def _create_chunks(self, text, file_path, duration, metadata):
+        return make_chunks(text, "audio", source_type="audio", file_name=file_path.name,
+                           duration=duration)

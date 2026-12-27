@@ -1,3 +1,7 @@
 services:
   ollama-text:
     gpus: all
+  backend:
+    environment:
+      # Leave VRAM for the BF16 embedding runtime on 6 GB cards.
+      OLLAMA_NUM_GPU: "${QWEN_GPU_LAYERS:-12}"

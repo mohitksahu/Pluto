@@ -1,6 +1,6 @@
 """
 Global Configuration for Multimodal RAG System
-Optimized for RTX 3050 6GB VRAM with Llama 3.2 1B
+The linear pipeline uses Qwen 3.5 and EmbeddingGemma 2.
 """
 import os
 from pathlib import Path
@@ -43,34 +43,27 @@ class Settings(BaseSettings):
     total_vram_gb: float = 6.0
     vram_buffer_gb: float = 0.5  # Reserve for OS/display
 
-    # VRAM Allocation Strategy with Llama 3.2 1B:
-    # - Ollama LLM (1B): ~1.5GB
-    # - CLIP Embeddings: ~0.8GB
-    # - Whisper (base): ~0.5GB
-    # - Qdrant/Other: ~0.5GB
-    # - Buffer: ~0.5GB
-    # Total: ~3.8GB (plenty of headroom!)
-
-    ollama_vram_gb: float = 1.5
-    clip_vram_gb: float = 0.8
-    whisper_vram_gb: float = 0.5
+    # Estimates for legacy hardware reporting. Compose keeps embedding and ASR on CPU.
+    ollama_vram_gb: float = 4.5
+    clip_vram_gb: float = 0.0
+    whisper_vram_gb: float = 0.0
 
     # ===========================================
-    # OLLAMA SETTINGS - Using Llama 3.2 1B
+    # OLLAMA SETTINGS
     # ===========================================
     ollama_host: str = "http://localhost:11434"
     
-    # IMPORTANT: Using 1B model for all tasks
-    ollama_model: str = "llama3.2:1b"
-    ollama_embedding_model: str = "nomic-embed-text"  # Optional
+    ollama_model: str = "qwen3.5:4b"
+    ollama_embed_host: Optional[str] = None
+    ollama_embedding_model: str = "embeddinggemma-2:740m-bf16"
     
     # Local installs can continue to share one server and probe available models.
     ollama_vision_host: Optional[str] = None
     ollama_vision_model: Optional[str] = None
 
     ollama_timeout: int = 120
-    ollama_num_ctx: int = 4096  # Context window (1B supports up to 128k but 4k is efficient)
-    ollama_num_gpu: int = 99  # Layers to offload to GPU (99 = all)
+    ollama_num_ctx: int = 8192
+    ollama_num_gpu: int = -1  # Auto unless the deployment reserves VRAM for embeddings
     ollama_num_thread: int = 4
     ollama_temperature: float = 0.1
     ollama_top_p: float = 0.9
@@ -85,20 +78,19 @@ class Settings(BaseSettings):
     llama_cpp_main_gpu: int = 0
 
     # ===========================================
-    # EMBEDDING SETTINGS (FastEmbed CLIP)
+    # EMBEDDING SETTINGS
     # ===========================================
-    embedding_model: str = "Qdrant/clip-ViT-B-32-text"
+    embed_audio_clips: bool = False
     embedding_dimension: int = 512
-    image_embedding_model: str = "Qdrant/clip-ViT-B-32-vision"
     embedding_batch_size: int = 32
-    embedding_max_length: int = 77  # CLIP token limit
+    embedding_max_length: int = 8192
 
     # ===========================================
     # WHISPER SETTINGS (Audio Transcription)
     # ===========================================
-    whisper_model: str = "base"  # tiny, base, small, medium
-    whisper_device: str = "cuda"
-    whisper_compute_type: str = "float16"  # float16 for GPU
+    whisper_model: str = "small"  # tiny, base, small, medium
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
     whisper_beam_size: int = 5
     whisper_language: str = "en"
 
@@ -107,7 +99,7 @@ class Settings(BaseSettings):
     # ===========================================
     qdrant_host: str = "localhost"
     qdrant_port: int = 6333
-    collection_name: str = "pluto_multimodal"
+    collection_name: str = "pluto_embeddinggemma2_512"
     qdrant_prefer_grpc: bool = False
 
     # ===========================================
@@ -166,7 +158,7 @@ class Settings(BaseSettings):
     # ===========================================
     # CHUNKING SETTINGS
     # ===========================================
-    chunk_size: int = 235
+    chunk_size: int = 512
     chunk_overlap: int = 30
     min_chunk_size: int = 50
 
@@ -214,9 +206,9 @@ class Settings(BaseSettings):
         return {
             "total_vram_gb": self.total_vram_gb,
             "allocated": {
-                "ollama_llm_1b": self.ollama_vram_gb,
-                "clip_embeddings": self.clip_vram_gb,
-                "whisper_base": self.whisper_vram_gb,
+                "ollama_qwen": self.ollama_vram_gb,
+                "legacy_clip": self.clip_vram_gb,
+                "whisper_small": self.whisper_vram_gb,
                 "buffer": self.vram_buffer_gb,
             },
             "total_allocated": allocated,

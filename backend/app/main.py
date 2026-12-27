@@ -69,14 +69,11 @@ async def lifespan(app: FastAPI):
     
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n")
     
-    # Reuse the same ONNX sessions as retrieval. Whisper loads on first audio use.
-    from app.embeddings.manager import EmbeddingsManager
-    embeddings = EmbeddingsManager()
-    dimension = len(embeddings.embed_text("test"))
-    console.print(f"[dim]CLIP ready: {dimension}D vectors[/dim]")
-    console.print(f"[dim]Ollama text: {settings.ollama_model} at {settings.ollama_host}[/dim]")
-    console.print(f"[dim]Ollama vision: {settings.ollama_vision_model or 'auto'} "
-                  f"at {settings.ollama_vision_host or settings.ollama_host}[/dim]")
+    from app.services.linear_models import embed, verify_models
+    verify_models()
+    dimension = len(embed(["startup check"], query=True)[0])
+    console.print(f"EmbeddingGemma 2 ready: {dimension}D vectors")
+    console.print(f"Language and vision: {settings.ollama_model}")
 
     # Check vector store
     console.print("\n[yellow]📚 Checking knowledge base...[/yellow]")
@@ -105,7 +102,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    description="Multimodal RAG System with CLIP embeddings",
+    description="Multimodal RAG System with EmbeddingGemma 2",
     lifespan=lifespan,
     debug=settings.debug
 )

@@ -3,11 +3,11 @@ Query API Endpoint - Handle user queries with retrieval and synthesis
 """
 from typing import Optional, List
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ConfigDict
 
 from app.core.logging_config import get_safe_logger
 from app.graph.agents.synthesis_agent import SynthesisAgent
-from app.services.chat_history import ChatHistoryManager
+from app.services.chat_history import ChatHistoryManager, history_key
 
 logger = get_safe_logger(__name__)
 router = APIRouter()
@@ -18,10 +18,12 @@ chat_history = ChatHistoryManager()
 
 
 class QueryRequest(BaseModel):
-    query: str
-    session_id: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    query: str = Field(min_length=1, max_length=2048)
+    session_id: str = Field(min_length=1, max_length=256)
+    user_id: str = Field(default="local", min_length=1, max_length=256)
     include_sources: bool = True
-    max_results: int = 10
+    max_results: int = Field(default=10, ge=1, le=10)
 
 
 class Source(BaseModel):
@@ -29,6 +31,7 @@ class Source(BaseModel):
     page: Optional[int] = None
     modality: str
     score: float
+    chunk: int
 
 
 class QueryResponse(BaseModel):
@@ -41,7 +44,7 @@ class QueryResponse(BaseModel):
 
 
 @router.post("/", response_model=QueryResponse)
-async def query(request: QueryRequest):
+def query(request: QueryRequest):
     """
     Process a query against the knowledge base
     
@@ -51,12 +54,15 @@ async def query(request: QueryRequest):
     
     try:
         # Get chat history for context
-        history = chat_history.get_history(request.session_id, limit=5)
+        key = history_key(request.user_id, request.session_id)
+        history = chat_history.get_history(key, limit=5)
         
         # Generate response
         result = synthesis_agent.synthesize(
             query=request.query,
             session_id=request.session_id,
+            user_id=request.user_id,
+            max_results=request.max_results,
             chat_history=history,
             include_sources=request.include_sources
         )
@@ -67,6 +73,7 @@ async def query(request: QueryRequest):
                 file=s.get('file', 'Unknown'),
                 page=s.get('page'),
                 modality=s.get('modality', 'text'),
+                chunk=s['chunk'],
                 score=s.get('score', 0.0)
             )
             for s in result.get('sources', [])
@@ -74,10 +81,10 @@ async def query(request: QueryRequest):
         
         # Save to history
         chat_history.add_turn(
-            session_id=request.session_id,
+            session_id=key,
             query=request.query,
             response=result.get('response', ''),
-            sources=[s.dict() for s in sources]
+            sources=[s.model_dump() for s in sources]
         )
         
         return QueryResponse(
