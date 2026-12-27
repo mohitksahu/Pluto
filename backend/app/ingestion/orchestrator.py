@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
 
-from app.services.linear_models import embed, generate
+from app.services.ollama_models import embed, generate
 from app.core.logging_config import get_safe_logger
 
 

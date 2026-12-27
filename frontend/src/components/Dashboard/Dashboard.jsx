@@ -159,9 +159,6 @@ export default function Dashboard() {
       // Call backend API with extended timeout handling
       const response = await submitQuery(message);
       
-      // Debug: Log full API response
-      console.log("FULL API RESPONSE:", response);
-
       const processingTime = ((Date.now() - startTime) / 1000).toFixed(1);
 
       // Check for refusal first
@@ -221,10 +218,11 @@ export default function Dashboard() {
           
           return {
             id: index,
-            filename: filename,
-            timestamp: 'Just now',
+            filename: `[${source.number ?? index + 1}] ${filename}`,
+            location: [modality, page && `Page ${page}`, source.chunk != null && `Chunk ${source.chunk + 1}`]
+              .filter(Boolean).join(' · '),
             confidence: confidencePercent,
-            excerpt: page ? `Page ${page}` : '',
+            excerpt: source.quotes?.join(' … ') || '',
             modality: modality,
             fileType: modality
           };
@@ -236,6 +234,9 @@ export default function Dashboard() {
 
         setEvidenceData({
           confidence: globalConfidence,
+          gate: response.gate,
+          limitations: response.limitations || [],
+          agents: response.agent_history || [],
           sources: sourcesArray.length,
           cards: evidenceCards,
           conflictsDetected: response.has_conflicts || response.conflicts_detected || false,

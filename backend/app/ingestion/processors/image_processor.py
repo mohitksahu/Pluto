@@ -6,7 +6,7 @@ import pytesseract
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from app.services.linear_models import generate
+from app.services.ollama_models import generate
 from .base_processor import BaseProcessor
 from .chunks import chunks
 

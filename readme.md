@@ -9,9 +9,9 @@
   <img src="https://img.shields.io/badge/Version-2.0.0-purple" alt="Version">
 </p>
 
-Pluto uses FastAPI, Ollama and Qdrant for linear multimodal retrieval.
-The API calls the standalone `SynthesisAgent` directly. The five-agent LangGraph
-workflow is inactive.
+Pluto uses FastAPI, LangGraph, Ollama and Qdrant for multimodal retrieval.
+The query API runs the supervisor, retrieval, validation, reasoning and response
+agents. Each request has its own LangGraph state and execution history.
 
 ### Active pipeline
 
@@ -19,14 +19,27 @@ workflow is inactive.
    Qwen visual descriptions or Whisper transcripts. Split into 512-character
    windows with 50 characters of text overlap, 32 for images and 80 for audio.
 2. Extract topics and concepts. Index normalized 512-dimensional EmbeddingGemma 2
-   vectors in the cosine collection `pluto_embeddinggemma2_512`.
+   vectors in the cosine collection `pluto_embeddinggemma2_512`. Every chunk
+   has a text vector. Image chunks also have an image vector. Audio vectors use
+   the transcript by default. Set `EMBED_AUDIO_CLIPS=true` to embed raw audio
+   for clips up to 30 seconds whose transcript fits in one chunk.
 3. Search the user's session with the original question and two paraphrases.
-   Fuse dense scores (0.35 cutoff) and BM25 scores at 70/30, deduplicate
+   Encode all three with the SearchQuery prefix and search each named vector.
+   Fuse the best dense score (0.35 cutoff) and normalized BM25 score at 70/30, deduplicate
    and use MMR with lambda 0.7 to select up to ten of twenty candidates.
-4. Qwen selects exact passages from up to 4,000 characters of evidence.
-   The API verifies quotes against the cited chunks or refuses. Recent history
-   can resolve references. Confidence is the highest cited retrieval score,
-   not a probability of correctness.
+4. Validation weights the three best scores 40/30/30 or averages fewer
+   results. Audio scores receive a 10% boost. The quantity bonus is 0.1 per
+   excerpt capped at 0.15. Each verified conflicting source pair subtracts 0.1.
+5. Below 0.3 the supervisor routes to refusal. From 0.3 up to 0.5 reasoning
+   uses cautious extracts. At 0.5 and above Qwen can synthesize an answer from
+   verified quotes and check it against them. Conflicts and uncertainty use
+   quoted evidence. Missing support produces a refusal at any score.
+6. After validation, reasoning uses up to 4,000 evidence characters and five
+   recent turns for reference resolution. Each numbered citation maps to a
+   source with exact passages in `sources[].quotes`. The response includes
+   `gate`, `agent_history`, `documents_retrieved`, `limitations`, `conflict_count`
+   and `evidence_score`. Confidence is a retrieval heuristic, zero on refusal.
+   Model checks can still make mistakes.
 
 ## 🚀 Quick Start
 
@@ -196,15 +209,16 @@ host port. It serves the UI, `/health` and `/api/v1/` on localhost port 5173.
 
 ---
 
-## Linear API checks
+## Agent workflow and API checks
 
 After starting Docker Compose, run these commands in PowerShell from the project root.
-The first uses deterministic model responses and in-memory Qdrant. The second
-uses the running models and a temporary collection. Both exercise FastAPI.
+The first checks routing and scoring. The second uses simulated models and in-memory Qdrant. The third
+uses the running models and a temporary collection. The API tests exercise FastAPI.
 
 ```powershell
-Get-Content -Raw backend/scripts/test_linear.py | docker compose exec -T backend python -
-Get-Content -Raw backend/scripts/test_linear.py | docker compose exec -T -e LIVE=1 backend python -
+Get-Content -Raw backend/scripts/test_agent_workflow.py | docker compose exec -T backend python -
+Get-Content -Raw backend/scripts/test_multimodal.py | docker compose exec -T backend python -
+Get-Content -Raw backend/scripts/test_multimodal.py | docker compose exec -T -e LIVE=1 backend python -
 ```
 
 Add `-e TEST_WAV=/path/inside/container.wav` before `backend` to include spoken audio.

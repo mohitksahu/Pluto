@@ -44,7 +44,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
             </div>
           </div>
         </div>
-      ) : hasEvidence && evidenceData.confidence !== undefined ? (
+      ) : evidenceData?.confidence !== undefined ? (
         <>
           {/* Conflict Warning - Show if conflicts detected */}
           {evidenceData.conflictsDetected && (
@@ -99,10 +99,10 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
                 {/* Text */}
                 <div className="flex-1">
                   <p className="text-sm font-medium text-white mb-1">
-                    {evidenceData.confidence >= 80 ? 'High Confidence' : evidenceData.confidence >= 60 ? 'Moderate Confidence' : 'Low Confidence'}
+                    {({ validated: 'Validated', cautious: 'Cautious', refusal: 'No supported answer' })[evidenceData.gate] || 'Confidence'}
                   </p>
                   <p className="text-xs text-[var(--secondary-text,#9ca3af)]">
-                    {evidenceData.confidence >= 80 ? 'Strong evidence alignment' : evidenceData.confidence >= 60 ? 'Moderate evidence support' : 'Limited evidence available'}
+                    {evidenceData.limitations?.[0] || 'Evidence confidence'}
                   </p>
                 </div>
               </div>
@@ -154,7 +154,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
                 </svg>
               </div>
               <p className="text-sm text-[var(--secondary-text,#9ca3af)] leading-relaxed">
-                No evidence available yet. Evidence will appear here after a query is processed.
+                {evidenceData?.gate === 'refusal' ? 'No supporting passages to cite.' : 'Evidence will appear here after a query.'}
               </p>
             </div>
           </div>
@@ -175,7 +175,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
                     {card.filename}
                   </p>
                   <p className="text-xs text-[var(--secondary-text,#9ca3af)] mt-1">
-                    {card.timestamp}
+                    {card.location || card.timestamp}
                   </p>
                 </div>
               </div>
@@ -184,7 +184,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
               {card.confidence !== undefined && (
                 <div className="mb-3">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs text-[var(--secondary-text,#9ca3af)]">Confidence</span>
+                    <span className="text-xs text-[var(--secondary-text,#9ca3af)]">Retrieval score</span>
                     <span className="text-xs font-medium text-pluto-purple">{card.confidence}%</span>
                   </div>
                   <div className="h-1.5 bg-[var(--card-border,#1f1f2e)] rounded-full overflow-hidden">
@@ -198,14 +198,22 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
 
               {/* Excerpt */}
               {card.excerpt && (
-                <p className="text-xs text-[var(--secondary-text,#9ca3af)] leading-relaxed line-clamp-2">
-                  {card.excerpt}
-                </p>
+                <details className="text-xs text-[var(--secondary-text,#9ca3af)] leading-relaxed">
+                  <summary className="cursor-pointer">Quoted evidence</summary>
+                  <blockquote className="mt-2 break-words">{card.excerpt}</blockquote>
+                </details>
               )}
             </div>
           ))
         )}
       </div>
+
+      {!isLoading && evidenceData?.agents?.length > 0 && (
+        <div className="px-6 py-4 text-xs text-[var(--secondary-text,#9ca3af)]">
+          <h3 className="font-medium mb-2">Agent history</h3>
+          <p className="capitalize leading-relaxed">{evidenceData.agents.join(' → ')}</p>
+        </div>
+      )}
 
       {/* Footer Summary */}
       {hasEvidence && evidenceData.sources !== undefined && (

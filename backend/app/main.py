@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
     
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n")
     
-    from app.services.linear_models import embed, verify_models
+    from app.services.ollama_models import embed, verify_models
     verify_models()
     dimension = len(embed(["startup check"], query=True)[0])
     console.print(f"EmbeddingGemma 2 ready: {dimension}D vectors")

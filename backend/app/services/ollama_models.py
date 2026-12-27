@@ -1,4 +1,4 @@
-"""Ollama adapters for the synchronous, single-pass Pluto API."""
+"""Ollama adapters for ingestion and the LangGraph agents."""
 import base64
 import json
 from typing import TypeVar

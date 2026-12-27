@@ -6,14 +6,14 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 
 from app.core.logging_config import get_safe_logger
-from app.graph.agents.synthesis_agent import SynthesisAgent
+from app.graph.evidence import Gate
+from app.graph.multi_agent_graph import run_multi_agent_query
 from app.services.chat_history import ChatHistoryManager, history_key
 
 logger = get_safe_logger(__name__)
 router = APIRouter()
 
 # Initialize components
-synthesis_agent = SynthesisAgent()
 chat_history = ChatHistoryManager()
 
 
@@ -27,6 +27,8 @@ class QueryRequest(BaseModel):
 
 
 class Source(BaseModel):
+    number: int
+    quotes: list[str]
     file: str
     page: Optional[int] = None
     modality: str
@@ -39,66 +41,50 @@ class QueryResponse(BaseModel):
     sources: List[Source]
     confidence: float
     has_context: bool
+    gate: Gate
+    limitations: List[str]
+    agent_history: List[str]
+    evidence_score: float
+    conflict_count: int
+    documents_retrieved: int
     has_conflicts: bool = False
     session_id: str
 
 
 @router.post("/", response_model=QueryResponse)
-def query(request: QueryRequest):
+async def query(request: QueryRequest):
     """
     Process a query against the knowledge base
     
     Returns a grounded response with source citations
     """
-    logger.info(f"Query received: {request.query[:50]}... (session: {request.session_id})")
-    
+    key = history_key(request.user_id, request.session_id)
     try:
-        # Get chat history for context
-        key = history_key(request.user_id, request.session_id)
-        history = chat_history.get_history(key, limit=5)
-        
-        # Generate response
-        result = synthesis_agent.synthesize(
+        workflow = await run_multi_agent_query(
             query=request.query,
             session_id=request.session_id,
             user_id=request.user_id,
-            max_results=request.max_results,
-            chat_history=history,
-            include_sources=request.include_sources
+            top_k=request.max_results,
+            chat_history=chat_history.get_history(key, limit=5),
+            include_sources=request.include_sources,
         )
-        
-        # Format sources
-        sources = [
-            Source(
-                file=s.get('file', 'Unknown'),
-                page=s.get('page'),
-                modality=s.get('modality', 'text'),
-                chunk=s['chunk'],
-                score=s.get('score', 0.0)
-            )
-            for s in result.get('sources', [])
-        ]
-        
-        # Save to history
+        result = QueryResponse(
+            **workflow["response"],
+            session_id=request.session_id,
+            agent_history=workflow["agent_history"],
+            evidence_score=workflow["evidence_score"],
+            documents_retrieved=workflow["documents_retrieved"],
+        )
         chat_history.add_turn(
             session_id=key,
             query=request.query,
-            response=result.get('response', ''),
-            sources=[s.model_dump() for s in sources]
+            response=result.response,
+            sources=[source.model_dump() for source in result.sources],
         )
-        
-        return QueryResponse(
-            response=result.get('response', ''),
-            sources=sources,
-            confidence=result.get('confidence', 0.0),
-            has_context=result.get('has_context', False),
-            has_conflicts=result.get('has_conflicts', False),
-            session_id=request.session_id
-        )
-        
-    except Exception as e:
-        logger.error(f"Query failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        return result
+    except Exception as exc:
+        logger.error(f"Query failed: {exc}")
+        raise HTTPException(status_code=500, detail="Query processing failed") from exc
 
 
 @router.get("/health")

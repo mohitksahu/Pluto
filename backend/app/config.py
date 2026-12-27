@@ -1,6 +1,6 @@
 """
 Global Configuration for Multimodal RAG System
-The linear pipeline uses Qwen 3.5 and EmbeddingGemma 2.
+The agentic pipeline uses Qwen 3.5 and EmbeddingGemma 2.
 """
 import os
 from pathlib import Path
@@ -110,8 +110,8 @@ class Settings(BaseSettings):
     
     # Add separate thresholds for different modalities
     text_similarity_threshold: float = 0.35
-    image_similarity_threshold: float = 0.20  # CLIP cross-modal is lower
-    audio_similarity_threshold: float = 0.30
+    image_similarity_threshold: float = 0.35
+    audio_similarity_threshold: float = 0.35
 
     default_top_k: int = 10
     max_top_k: int = 50
@@ -132,9 +132,9 @@ class Settings(BaseSettings):
     multi_query_count: int = 3
 
     # Hybrid Search Weights
-    dense_weight: float = 0.5
+    dense_weight: float = 0.7
     sparse_weight: float = 0.3
-    rerank_weight: float = 0.2
+    rerank_weight: float = 0.0
 
     # Reranking
     reranking_enabled: bool = True
@@ -142,10 +142,8 @@ class Settings(BaseSettings):
     rerank_top_k: int = 5
 
     # ===========================================
-    # MULTI-AGENT SETTINGS - All use 1B model
+    # MULTI-AGENT SETTINGS - rule-based supervisor, shared Ollama workers
     # ===========================================
-    agent_supervisor_model: str = "llama3.2:1b"
-    agent_worker_model: str = "llama3.2:1b"
     agent_max_iterations: int = 5
     agent_timeout: int = 60
 
