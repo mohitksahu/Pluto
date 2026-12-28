@@ -213,6 +213,33 @@ The `pluto` project groups `frontend`, `backend`, `qdrant`, `ollama-text`,
 `ollama-embed` and the one-shot `storage-init` and `model-init` services. Only Nginx publishes a
 host port. It serves the UI, `/health` and `/api/v1/` on localhost port 5173.
 
+### Manual health checks
+
+Compose does not continuously probe the services or display automatic
+healthy/unhealthy status. The backend health endpoint remains available at
+`http://localhost:5173/health`; it confirms that FastAPI is responding, but
+does not check Ollama or Qdrant. Check each service manually when needed:
+
+```powershell
+# Frontend
+Invoke-WebRequest -UseBasicParsing http://localhost:5173/ -TimeoutSec 5
+
+# Backend (also available at http://localhost:8000/health in a manual setup)
+Invoke-RestMethod http://localhost:5173/health
+
+# Ollama text and embedding services
+docker compose exec -T ollama-text ollama list
+docker compose exec -T ollama-embed ollama list
+
+# Qdrant readiness
+docker compose exec -T backend python -c "import requests; response = requests.get('http://qdrant:6333/readyz', timeout=5); response.raise_for_status(); print(response.text)"
+```
+
+In a manual setup, check Ollama with `ollama list` and Qdrant at
+`http://localhost:6333/readyz`. Compose waits for Ollama to accept requests
+only while its one-shot model installer starts; it does not keep polling for
+health afterward.
+
 ---
 
 ### Model manager

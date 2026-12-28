@@ -11,6 +11,4 @@ RUN --mount=type=cache,target=/root/.cache/pip python -m venv /opt/gemma \
 ENV GEMMA_PYTHON=/opt/gemma/bin/python
 COPY app ./app
 EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=5s --start-period=15m --retries=4 \
-    CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=4)"
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
