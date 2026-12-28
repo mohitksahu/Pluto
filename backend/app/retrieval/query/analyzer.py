@@ -65,26 +65,21 @@ class QueryAnalyzer:
         
         # Priority 1: Visual attributes (most specific)
         if any(keyword in query_lower for keyword in self.VISUAL_ATTRIBUTE_KEYWORDS):
-            logger.info(f"[ANALYZER] Classified as VISUAL_ATTRIBUTE: '{query}'")
             return QueryIntent.VISUAL_ATTRIBUTE
         
         # Priority 2: Visual description
         if any(keyword in query_lower for keyword in self.VISUAL_DESCRIPTION_KEYWORDS):
-            logger.info(f"[ANALYZER] Classified as VISUAL_DESCRIPTION: '{query}'")
             return QueryIntent.VISUAL_DESCRIPTION
         
         # Priority 3: Audio content
         if any(keyword in query_lower for keyword in self.AUDIO_CONTENT_KEYWORDS):
-            logger.info(f"[ANALYZER] Classified as AUDIO_CONTENT: '{query}'")
             return QueryIntent.AUDIO_CONTENT
         
         # Priority 4: Visual identity
         if any(keyword in query_lower for keyword in self.VISUAL_IDENTITY_KEYWORDS):
-            logger.info(f"[ANALYZER] Classified as VISUAL_IDENTITY: '{query}'")
             return QueryIntent.VISUAL_IDENTITY
         
         # Default: Text search
-        logger.info(f"[ANALYZER] Classified as TEXT_SEARCH (default): '{query}'")
         return QueryIntent.TEXT_SEARCH
     
     def get_required_modalities(self, intent: QueryIntent) -> List[str]:

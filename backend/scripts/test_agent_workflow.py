@@ -1,6 +1,7 @@
 """Deterministic LangGraph routing checks. No network calls or index writes."""
 from unittest.mock import patch
 
+from app.core.session import session_scope
 from app.graph.evidence import Answer, Conflict, Evidence, context_for
 from app.graph.agents.reasoning_agent import Synthesis, Support
 from app.graph.agents.validation_agent import ConflictReport, ValidationAgent
@@ -8,10 +9,11 @@ from app.graph.multi_agent_graph import create_multi_agent_graph
 
 
 def hit(score, content="Blue", modality="text"):
-    return {"score": score, "payload": {"content": content, "source": content,
+    return {"score": score, "payload": {"user_id": "a", "session_id": "s", "content": content, "source": content,
                                        "modality": modality, "chunk": 0}}
 
 
+@session_scope("s")
 def run():
     graph = create_multi_agent_graph()
     initial = {"query": "What color?", "top_k": 10, "include_sources": True,

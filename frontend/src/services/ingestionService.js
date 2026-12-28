@@ -1,6 +1,4 @@
 import api from './apiClient';
-import axios from 'axios';
-import { getSessionId } from './sessionService';
 
 /**
  * Upload a single file for ingestion
@@ -11,7 +9,6 @@ import { getSessionId } from './sessionService';
 export const uploadSingleFile = async (file, options = {}) => {
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('session_id', getSessionId());
   
   // Add optional parameters
   if (options.chunking_strategy) {
@@ -25,23 +22,10 @@ export const uploadSingleFile = async (file, options = {}) => {
   }
 
   try {
-    // Create a separate axios instance for file uploads to avoid header conflicts
-    const uploadApi = axios.create({
-      baseURL: api.defaults.baseURL,
-      timeout: api.defaults.timeout,
-    });
-
-    // Add session ID header
-    const sessionId = getSessionId();
-
-    const response = await uploadApi.post('/ingest/file', formData, {
-      headers: {
-        'X-Session-ID': sessionId
-      }
-    });
+    const response = await api.post('/ingest/file', formData);
     return response.data;
   } catch (error) {
-    console.error('File upload failed:', error);
+    console.error('File upload failed:', error.response?.status);
     throw error;
   }
 };
@@ -55,7 +39,6 @@ export const uploadSingleFile = async (file, options = {}) => {
 export const uploadBatchFiles = async (files, options = {}) => {
   const formData = new FormData();
   
-  formData.append('session_id', getSessionId());
   files.forEach(file => {
     formData.append('files', file);
   });
@@ -72,37 +55,33 @@ export const uploadBatchFiles = async (files, options = {}) => {
   }
 
   try {
-    // Create a separate axios instance for file uploads to avoid header conflicts
-    const uploadApi = axios.create({
-      baseURL: api.defaults.baseURL,
-      timeout: api.defaults.timeout,
-    });
-
-    // Add session ID header
-    const sessionId = getSessionId();
-
-    const response = await uploadApi.post('/ingest/batch', formData, {
-      headers: {
-        'X-Session-ID': sessionId
-      }
-    });
+    const response = await api.post('/ingest/batch', formData);
     return response.data;
   } catch (error) {
-    console.error('Batch upload failed:', error);
+    console.error('Batch upload failed:', error.response?.status);
     throw error;
   }
 };
+
+export async function listFiles() {
+  const { data } = await api.get('/files');
+  return Array.isArray(data) ? data : [];
+}
 
 /**
  * Get ingestion status
  * @returns {Promise} Ingestion status
  */
-export const getIngestionStatus = async () => {
+export const getIngestionStatus = async (taskId) => {
   try {
-    const response = await api.get('/ingest/status');
+    if (!taskId) {
+      const files = await listFiles();
+      return files.map(file => ({ filename: file.name, status: 'completed' }));
+    }
+    const response = await api.get(`/ingest/status/${encodeURIComponent(taskId)}`);
     return response.data;
   } catch (error) {
-    console.error('Failed to get ingestion status:', error);
+    console.error('Failed to get ingestion status:', error.response?.status);
     throw error;
   }
 };

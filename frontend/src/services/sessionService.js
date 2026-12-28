@@ -1,173 +1,57 @@
-/**
- * Session Service - Manages session IDs and syncs with backend
- * Integrates with the existing "planet" (notebook) system
- */
 import api from './apiClient';
+import { getSessionId } from './tabSession';
 
-const SESSION_KEY = 'pluto_session_id';
-const PLANET_HISTORY_KEY = 'planetHistory';
+export { getSessionId };
 
-/**
- * Get current session ID (synced with active planet)
- */
-export const getSessionId = () => {
-  const activePlanet = getActivePlanet();
-  if (activePlanet?.sessionId) {
-    return activePlanet.sessionId;
-  }
+const historyKey = () => `planetHistory:${getSessionId()}`;
+const activeKey = () => `activePlanetId:${getSessionId()}`;
+export const getAllPlanets = () => JSON.parse(sessionStorage.getItem(historyKey()) || '[]');
+export const savePlanets = planets =>
+  sessionStorage.setItem(historyKey(), JSON.stringify(planets.slice(0, 20)));
 
-  let sessionId = localStorage.getItem(SESSION_KEY);
-  if (!sessionId) {
-    sessionId = createNewSession();
-  }
-  
-  return sessionId;
-};
+export const getActivePlanet = () =>
+  getAllPlanets().find(p => String(p.id) === sessionStorage.getItem(activeKey()));
 
-/**
- * Get currently active planet
- */
-export const getActivePlanet = () => {
-  const activePlanetId = localStorage.getItem('activePlanetId');
-  if (!activePlanetId) return null;
+export const setActivePlanet = id => sessionStorage.setItem(activeKey(), id);
 
-  const planetHistory = JSON.parse(localStorage.getItem(PLANET_HISTORY_KEY) || '[]');
-  return planetHistory.find(p => p.id === activePlanetId);
-};
-
-/**
- * Set active planet
- */
-export const setActivePlanet = (planetId) => {
-  localStorage.setItem('activePlanetId', planetId);
-  
-  const planetHistory = JSON.parse(localStorage.getItem(PLANET_HISTORY_KEY) || '[]');
-  const planet = planetHistory.find(p => p.id === planetId);
-  
-  if (planet?.sessionId) {
-    localStorage.setItem(SESSION_KEY, planet.sessionId);
-  }
-};
-
-/**
- * Create new session ID
- */
-export const createNewSession = () => {
-  const timestamp = Date.now();
-  const random = Math.random().toString(36).substring(2, 15);
-  const sessionId = `session-${timestamp}-${random}`;
-  
-  localStorage.setItem(SESSION_KEY, sessionId);
-  return sessionId;
-};
-
-/**
- * Create new planet with its own session
- */
-export const createNewPlanet = (name = 'Untitled Planet') => {
-  const sessionId = createNewSession();
-  const planetId = `planet-${Date.now()}`;
-  
-  const planet = {
-    id: planetId,
-    sessionId: sessionId,
-    name: name,
-    messages: [],
-    timestamp: new Date().toISOString(),
-    sources: 0,
-  };
-
-  const planetHistory = JSON.parse(localStorage.getItem(PLANET_HISTORY_KEY) || '[]');
-  planetHistory.unshift(planet);
-  localStorage.setItem(PLANET_HISTORY_KEY, JSON.stringify(planetHistory.slice(0, 20)));
-  
-  setActivePlanet(planetId);
+export function switchToPlanet(id) {
+  const planet = getAllPlanets().find(p => p.id === id);
+  if (planet) setActivePlanet(id);
   return planet;
-};
+}
 
-/**
- * Update planet data
- */
-export const updatePlanet = (planetId, updates) => {
-  const planetHistory = JSON.parse(localStorage.getItem(PLANET_HISTORY_KEY) || '[]');
-  const index = planetHistory.findIndex(p => p.id === planetId);
-  
-  if (index >= 0) {
-    planetHistory[index] = {
-      ...planetHistory[index],
-      ...updates,
-      timestamp: new Date().toISOString(),
-    };
-    localStorage.setItem(PLANET_HISTORY_KEY, JSON.stringify(planetHistory));
-  }
-};
+export function createNewPlanet(name = 'Untitled Planet') {
+  const planet = { id: crypto.randomUUID(), name, messages: [], timestamp: new Date().toISOString(), sources: 0 };
+  savePlanets([planet, ...getAllPlanets()]);
+  setActivePlanet(planet.id);
+  return planet;
+}
 
-/**
- * Get session info from backend
- */
-export const getSessionInfo = async () => {
-  try {
-    const response = await api.get('/session/info');
-    return response.data;
-  } catch (error) {
-    console.error('Failed to get session info:', error);
-    throw error;
-  }
-};
+export function updatePlanet(id, updates) {
+  savePlanets(getAllPlanets().map(p => p.id === id
+    ? { ...p, ...updates, timestamp: new Date().toISOString() }
+    : p));
+}
 
-/**
- * Clear current session
- */
-export const clearSession = async (clearDocuments = true, clearChatHistory = true) => {
-  try {
-    const response = await api.delete('/session/clear', {
-      params: { clear_documents: clearDocuments, clear_chat_history: clearChatHistory }
-    });
-    
-    const activePlanetId = localStorage.getItem('activePlanetId');
-    if (activePlanetId) {
-      updatePlanet(activePlanetId, { messages: [], sources: 0 });
-    }
-    
-    return response.data;
-  } catch (error) {
-    console.error('Failed to clear session:', error);
-    throw error;
-  }
-};
+export const getSessionInfo = async () => (await api.get('/session/info')).data;
 
-/**
- * Delete planet and its backend data
- */
-export const deletePlanet = async (planetId) => {
-  const planetHistory = JSON.parse(localStorage.getItem(PLANET_HISTORY_KEY) || '[]');
-  const planet = planetHistory.find(p => p.id === planetId);
-  
-  if (planet?.sessionId) {
-    const currentSessionId = getSessionId();
-    localStorage.setItem(SESSION_KEY, planet.sessionId);
-    
-    try {
-      await clearSession(true, true);
-    } catch (error) {
-      console.error('Failed to clear backend data:', error);
-    } finally {
-      localStorage.setItem(SESSION_KEY, currentSessionId);
-    }
-  }
-  
-  const updatedHistory = planetHistory.filter(p => p.id !== planetId);
-  localStorage.setItem(PLANET_HISTORY_KEY, JSON.stringify(updatedHistory));
-  
-  if (localStorage.getItem('activePlanetId') === planetId) {
-    localStorage.removeItem('activePlanetId');
-    createNewSession();
-  }
-};
+export async function clearSession(clearDocuments = true, clearChatHistory = true) {
+  const response = await api.delete('/session/clear', {
+    params: { clear_documents: clearDocuments, clear_chat_history: clearChatHistory }
+  });
+  savePlanets(getAllPlanets().map(p => ({
+    ...p,
+    messages: clearChatHistory ? [] : p.messages,
+    sources: clearDocuments ? 0 : p.sources
+  })));
+  return response.data;
+}
 
-export const renamePlanet = (planetId, newName) => updatePlanet(planetId, { name: newName });
-export const getAllPlanets = () => JSON.parse(localStorage.getItem(PLANET_HISTORY_KEY) || '[]');
-export const switchToPlanet = (planetId) => {
-  setActivePlanet(planetId);
-  return getAllPlanets().find(p => p.id === planetId);
-};
+// Multiple planets share one tab session. Removing a local conversation
+// must never clear the tab's other documents or change its session ID.
+export function deletePlanet(id) {
+  savePlanets(getAllPlanets().filter(p => p.id !== id));
+  if (sessionStorage.getItem(activeKey()) === String(id)) sessionStorage.removeItem(activeKey());
+}
+
+export const renamePlanet = (id, name) => updatePlanet(id, { name });

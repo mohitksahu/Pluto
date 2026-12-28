@@ -2,6 +2,7 @@
 from pydantic import BaseModel
 
 from app.config import settings
+from app.core.session import matches
 from app.graph.evidence import Conflict, Excerpt, Gate, context_for
 from app.services.ollama_models import generate
 
@@ -60,11 +61,13 @@ class ValidationAgent:
         return round(max(0.0, min(1.0, base + bonus) - 0.1 * len(conflicts)), 8)
 
     def execute(self, state):
-        documents = state["retrieved_documents"]
+        documents = [doc for doc in state["retrieved_documents"]
+                     if matches(doc.get("payload"), doc.get("payload", {}).get("chunk_id"), state["user_id"])]
         excerpts = [{"source": i, "text": doc["payload"]["content"]}
                     for i, doc in enumerate(documents, 1)]
         conflicts = detect_conflicts(state["query"], excerpts)
         score = self.score(documents, conflicts)
         return {"agent_history": ["validation"], "evidence_score": score,
+                "retrieved_documents": documents,
                 "evidence": context_for(documents, conflicts), "conflicts": conflicts,
                 "gate": gate_for(score) if documents else "refusal"}

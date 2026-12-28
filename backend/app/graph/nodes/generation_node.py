@@ -42,7 +42,6 @@ class GenerationNode:
             # Add source citations using bracketed notation
             answer_text = self._add_citations(answer_text, retrieved_docs)
             
-            logger.info(f"[GENERATION] LLaMA output (conflict-aware={is_conflicting}): {answer_text[:100]}...")
             
             # Store plain text answer in state
             state['final_response'] = answer_text

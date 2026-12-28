@@ -36,7 +36,6 @@ class FileValidator:
 		# STRICT EXTENSION CHECK - Only allowed extensions
 		ext = path.suffix.lower()
 		if ext not in self.ALLOWED_EXTENSIONS:
-			logger.warning(f"[VALIDATOR] Rejected file with unsupported extension: {file_path} (extension: {ext})")
 			self.errors.append(
 				f"File type '{ext}' is not supported. "
 				f"Allowed types: {', '.join(sorted(self.ALLOWED_EXTENSIONS))}"
@@ -49,7 +48,6 @@ class FileValidator:
 			self.errors.append(f"File size {size_mb:.2f}MB exceeds max {self.MAX_SIZE_MB}MB.")
 			return False
 			
-		logger.info(f"[VALIDATOR] File validated successfully: {file_path}")
 		return True
 
 	def validate_upload(self, upload_file):
@@ -71,7 +69,6 @@ class FileValidator:
 		# STRICT EXTENSION CHECK - Only allowed extensions
 		ext = Path(upload_file.filename).suffix.lower()
 		if ext not in self.ALLOWED_EXTENSIONS:
-			logger.warning(f"[VALIDATOR] Rejected file with unsupported extension: {upload_file.filename} (extension: {ext})")
 			error_msg = (
 				f"File type '{ext}' is not supported. "
 				f"Allowed types: {', '.join(sorted(self.ALLOWED_EXTENSIONS))}"
@@ -83,7 +80,6 @@ class FileValidator:
 		if upload_file.size is None or not 0 < upload_file.size <= self.MAX_SIZE_MB * 1024**2:
 			return False, "File is empty or exceeds the upload limit"
 
-		logger.info(f"[VALIDATOR] Upload file validated: {upload_file.filename}")
 		return True, ""
 
 

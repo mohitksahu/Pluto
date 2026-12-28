@@ -1,4 +1,5 @@
 import os
+import asyncio
 import logging
 from logging.handlers import RotatingFileHandler
 import warnings
@@ -26,11 +27,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
+from app.core.session import SessionMiddleware
 from app.services.model_manager import ModelUnavailable, manager
 from app.config import settings
 
 console = Console()
 logger = logging.getLogger("app.main")
+
+
+async def expire_points(store):
+    while True:
+        await asyncio.sleep(600)
+        try:
+            await asyncio.to_thread(store.purge_expired)
+        except Exception:
+            logger.error("Point retention check failed")
 
 
 @asynccontextmanager
@@ -70,27 +81,21 @@ async def lifespan(app: FastAPI):
     console.print("\n[bold blue]🚀 Starting Multimodal RAG System...[/bold blue]\n")
     
     # Model weights stay cold until a real request needs them.
-    # Check vector store
-    console.print("\n[yellow]📚 Checking knowledge base...[/yellow]")
-    try:
-        from app.storage.vector_store import VectorStore
-        vs = VectorStore()
-        info = vs.get_collection_info()
-        points = info.get('points_count', 0)
-        if points > 0:
-            console.print(f"[green][OK] Knowledge base: {points} vectors indexed[/green]")
-        else:
-            console.print("[yellow][INFO] Knowledge base empty - upload documents to begin[/yellow]")
-    except Exception as e:
-        console.print(f"[yellow][WARN] Vector store: {e}[/yellow]")
-    
+    from app.storage.vector_store import VectorStore
+    store = VectorStore()
+    await asyncio.to_thread(store.ensure_indexes)
+    await asyncio.to_thread(store.purge_expired)
+
     root_logger.info(f"Application version: {settings.app_version}")
     console.print("\n[green][OK] Application startup complete![/green]\n")
     
     await manager.start()
+    cleanup = asyncio.create_task(expire_points(store))
     try:
         yield
     finally:
+        cleanup.cancel()
+        await asyncio.gather(cleanup, return_exceptions=True)
         await manager.stop()
     
     console.print("\n[yellow]⏹️  Shutting down...[/yellow]")
@@ -105,6 +110,8 @@ app = FastAPI(
     lifespan=lifespan,
     debug=settings.debug
 )
+
+app.add_middleware(SessionMiddleware)
 
 # CORS middleware
 app.add_middleware(
@@ -142,7 +149,7 @@ async def health_check():
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """Global exception handler"""
-    logger.error(f"Error in {request.method} {request.url.path}: {exc}", exc_info=True)
+    logger.error("Request failed: %s", type(exc).__name__)
     return JSONResponse(
         status_code=500,
         content={"detail": "Internal server error"}

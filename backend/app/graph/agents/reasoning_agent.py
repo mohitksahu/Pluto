@@ -4,6 +4,7 @@ import re
 from pydantic import BaseModel, StrictBool
 
 from app.graph.evidence import Answer
+from app.core.session import matches
 from app.services.ollama_models import generate
 
 
@@ -40,6 +41,10 @@ def summarize(question: str, passages: list[str]) -> str:
 
 class ReasoningAgent:
     def execute(self, state):
+        if not all(matches(doc["payload"], doc["payload"].get("chunk_id"), state["user_id"])
+                   for doc in state["retrieved_documents"]):
+            return {"agent_history": ["reasoning"], "evidence": [], "retrieved_documents": [],
+                    "conflicts": [], "gate": "refusal", "evidence_score": 0.0}
         history = [{"question": t.get("query", "")[:256], "answer": t.get("response", "")[:400]}
                    for t in state["chat_history"][-5:]]
         instruction = (

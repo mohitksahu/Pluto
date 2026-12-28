@@ -7,6 +7,9 @@
  */
 
 import axios from 'axios';
+import { randomUUID } from 'node:crypto';
+
+const headers = { 'X-Session-Id': randomUUID() };
 
 const API_BASE_URL = process.env.VITE_API_URL || 'http://localhost:8000';
 const API_V1 = `${API_BASE_URL}/api/v1`;
@@ -21,10 +24,9 @@ const colors = {
 
 async function testEndpoint(name, method, url) {
   try {
-    const response = await axios({ method, url, timeout: 5000 });
+    const response = await axios({ method, url, headers, timeout: 5000 });
     console.log(`${colors.green}✓${colors.reset} ${name}: ${colors.green}SUCCESS${colors.reset}`);
     console.log(`  Status: ${response.status}`);
-    console.log(`  Data:`, JSON.stringify(response.data, null, 2).substring(0, 200));
     return true;
   } catch (error) {
     console.log(`${colors.red}✗${colors.reset} ${name}: ${colors.red}FAILED${colors.reset}`);

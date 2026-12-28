@@ -216,7 +216,6 @@ Output ONLY the rewritten question, nothing else:"""
             )
             
             if expanded and len(expanded) > 10:
-                logger.info(f"Expanded query: '{query}' -> '{expanded}'")
                 return expanded.strip()
             
         except Exception as e:

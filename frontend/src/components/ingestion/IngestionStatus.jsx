@@ -13,7 +13,7 @@ function IngestionStatus() {
         setStatus(response);
         setError(null);
       } catch (err) {
-        console.error('Failed to fetch status:', err);
+        console.error('Failed to fetch status:', err.response?.status);
         setError('Failed to fetch ingestion status');
       } finally {
         setLoading(false);

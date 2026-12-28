@@ -171,16 +171,39 @@ Pluto/
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| POST | `/api/v1/ingest/file` | Multipart upload with file, session_id and optional user_id |
+| POST | `/api/v1/ingest/file` | Multipart upload with file and optional user_id |
 | POST | `/api/v1/ingest/batch` | Multiple files in the same session |
-| POST | `/api/v1/query/` | JSON with query, session_id and optional user_id |
+| POST | `/api/v1/query/` | JSON with query and optional user_id |
 | GET | `/api/v1/session/info` | Session topics and chat metadata |
 | DELETE | `/api/v1/session/clear` | Clear session history and vectors |
-| GET | `/api/v1/vector/stats` | Collection-wide counts |
+| GET | `/api/v1/vector/stats` | Counts for the calling tab |
+| POST | `/api/v1/retrieval/search` | Search the current tab with a JSON query |
+| GET | `/api/v1/files` | List uploads in this tab |
+| GET | `/api/v1/documents/{doc_id}` | Look up a document or chunk by ID |
+| GET | `/api/v1/session/history` | Recent chat turns for the tab |
 
-Session routes use `X-Session-ID` and optional `X-User-ID`. The single-user
-UI defaults to `local`. Caller-provided IDs partition data but do not authenticate users.
-Keep the service local unless an authenticated layer supplies these identities.
+### Tab isolation
+
+Send one nonblank `X-Session-Id` header with each data request. Missing, empty
+and duplicate values return HTTP 400. The server ignores session IDs supplied
+in JSON, multipart fields or query parameters. A document outside the session
+returns HTTP 404. The optional user partition defaults to `local`.
+
+The browser keeps one UUID in `sessionStorage` under `pluto_session_id`.
+Reloads keep it. New tabs get independent IDs. Planets in one tab share the
+same uploaded documents and server history. Opening a new tab starts an
+independent workspace. Old localStorage histories are ignored.
+Session IDs provide isolation for ordinary browser use. Anyone who knows
+another ID can submit it directly, so keep this unauthenticated service local.
+
+At startup and every ten minutes the backend removes Qdrant points without
+a session ID or with `created_at` older than 86,400 seconds. Searches exclude
+expired points immediately. This policy covers vectors. It does not expire
+upload files or chat history.
+
+For the offline canary, install the backend dependencies and run
+`python -m scripts.test_session_isolation` from `backend`. This uses FastAPI,
+in-memory Qdrant, temporary file storage and simulated model responses.
 
 ## ⚙️ Configuration
 

@@ -16,6 +16,7 @@ import asyncio
 from threading import Lock
 
 from app.config import settings
+from app.services.chat_history import history_key
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +46,8 @@ class ChatHistoryManager:
     
     def _get_history_path(self, session_id: str) -> Path:
         """Get the file path for a session's history."""
-        safe_id = "".join(c for c in session_id if c.isalnum() or c in '-_')
-        return self.storage_dir / f"{safe_id}.json"
-    
+        return self.storage_dir / f"legacy-{history_key('local', session_id)}.json"
+
     async def save_turn(
         self,
         session_id: str,
@@ -73,9 +73,7 @@ class ChatHistoryManager:
         lock = self._get_session_lock(session_id)
         
         # Run file I/O in executor to avoid blocking
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(
-            None,
+        await asyncio.to_thread(
             self._save_turn_sync,
             lock,
             session_id,
@@ -157,9 +155,7 @@ class ChatHistoryManager:
         lock = self._get_session_lock(session_id)
         
         # Run file I/O in executor
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None,
+        return await asyncio.to_thread(
             self._get_history_sync,
             lock,
             session_id,
@@ -212,9 +208,7 @@ class ChatHistoryManager:
         """
         lock = self._get_session_lock(session_id)
         
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None,
+        return await asyncio.to_thread(
             self._clear_session_sync,
             lock,
             session_id

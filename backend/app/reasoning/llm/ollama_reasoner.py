@@ -129,7 +129,7 @@ class OllamaReasoner:
             if response.status_code == 200:
                 return response.json().get('response', '')
             else:
-                logger.error(f"Ollama error: {response.status_code} - {response.text}")
+                logger.error(f"Ollama error: {response.status_code}")
                 return ""
                 
         except Exception as e:

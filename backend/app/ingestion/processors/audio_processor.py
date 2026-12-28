@@ -34,7 +34,7 @@ class AudioProcessor(BaseProcessor):
         file_path = Path(file_path)
         metadata = metadata or {}
         
-        logger.info(f"Processing audio: {file_path}")
+        logger.info(f"Processing document_id={file_path.stem}")
         
         try:
             transcript = manager.run("whisper", Priority.AUDIO, str(file_path))
@@ -66,7 +66,7 @@ class AudioProcessor(BaseProcessor):
             return chunks
             
         except Exception as e:
-            logger.error(f"[FAIL] Audio processing failed: {e}")
+            logger.error(f"[FAIL] Audio processing failed document_id={file_path.stem}")
             raise
     
     def _create_chunks(self, text, file_path, duration, metadata):

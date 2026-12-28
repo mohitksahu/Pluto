@@ -8,6 +8,8 @@ from qdrant_client.http import models
 import requests
 
 from app.config import settings
+from app.core.session import matches
+from app.storage.vector_store import session_filter, scoped_payload
 
 logger = logging.getLogger(__name__)
 
@@ -85,10 +87,9 @@ class QdrantClientWrapper:
             raise
 
     def get_points_count(self) -> int:
-        """Get the total number of points in the collection"""
+        """Count points visible to the calling session."""
         try:
-            collection_info = self.get_collection()
-            return collection_info.points_count
+            return self.client.count(settings.collection_name, count_filter=session_filter(), exact=True).count
         except Exception as e:
             logger.error(f"Failed to get points count: {e}")
             return 0
@@ -96,40 +97,45 @@ class QdrantClientWrapper:
     def upsert_points(self, points: List[models.PointStruct]):
         """Upsert points with Named Vectors"""
         try:
+            for point in points:
+                point.payload = scoped_payload(point.payload)
             self.client.upsert(
                 collection_name=settings.collection_name,
                 points=points
             )
             logger.info(f"Upserted {len(points)} points to collection")
         except Exception as e:
-            logger.error(f"Failed to upsert points: {e}")
+            logger.error("Upsert failed")
             raise
 
     def search_vectors(self, query_vector: List[float], vector_name: str, limit: int = 10,
                       score_threshold: float = 0.4, filter_conditions: Optional[models.Filter] = None) -> List[models.ScoredPoint]:
         """Search vectors with Named Vectors and filtering"""
         try:
+            scope = session_filter()
+            if filter_conditions:
+                scope.must.append(filter_conditions)
             search_result = self.client.query_points(
                 collection_name=settings.collection_name,
                 query=query_vector,
                 using=vector_name,
                 limit=limit,
                 score_threshold=score_threshold,
-                query_filter=filter_conditions
+                query_filter=scope, with_payload=True
             )
-            return search_result.points
+            return [row for row in search_result.points if matches(row.payload, row.id, "local")]
         except Exception as e:
-            logger.error(f"Failed to search vectors: {e}")
-            raise
+            logger.warning("Scoped search failed")
+            return []
 
     def delete_points(self, point_ids: List[str]):
         """Delete points by IDs"""
         try:
+            scope = session_filter()
+            scope.must.append(models.HasIdCondition(has_id=point_ids))
             self.client.delete(
                 collection_name=settings.collection_name,
-                points_selector=models.PointIdsList(
-                    points=point_ids
-                )
+                points_selector=models.FilterSelector(filter=scope)
             )
             logger.info(f"Deleted {len(point_ids)} points")
         except Exception as e:
@@ -146,28 +152,21 @@ class QdrantClientWrapper:
             raise
 
     def scroll_all_points(self, limit: int = 10000) -> List[models.Record]:
-        """Scroll through all points in collection"""
-        try:
-            scroll_result = self.client.scroll(
-                collection_name=settings.collection_name,
-                limit=limit,
-                with_payload=True
-            )
-            return scroll_result[0]  # Return points, ignore next_page_offset
-        except Exception as e:
-            logger.error(f"Failed to scroll all points: {e}")
-            return []
+        return self.scroll_points(limit=limit)
 
     def scroll_points(self, filter_conditions: Optional[models.Filter] = None, limit: int = 1000) -> List[models.Record]:
         """Scroll through points with optional filtering"""
         try:
+            scope = session_filter()
+            if filter_conditions:
+                scope.must.append(filter_conditions)
             scroll_result = self.client.scroll(
                 collection_name=settings.collection_name,
-                scroll_filter=filter_conditions,
+                scroll_filter=scope,
                 limit=limit,
                 with_payload=True
             )
-            return scroll_result[0]  # Return points, ignore next_page_offset
+            return [row for row in scroll_result[0] if matches(row.payload, row.id, "local")]
         except Exception as e:
             logger.error(f"Failed to scroll points: {e}")
             return []

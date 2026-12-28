@@ -1,5 +1,6 @@
 """Scoped dense and sparse retrieval with content deduplication and MMR."""
 import re
+import logging
 
 import numpy as np
 from pydantic import BaseModel, Field, StringConstraints
@@ -8,9 +9,14 @@ from rank_bm25 import BM25Plus
 from typing import Annotated
 
 from app.config import settings
+from app.core.session import current_session, matches
+from app.services.model_manager import ModelUnavailable
 from app.services.clip_features import score_images
 from app.services.ollama_models import embed, generate
 from app.storage.vector_store import VectorStore, session_filter
+
+
+logger = logging.getLogger(__name__)
 
 
 class Expansion(BaseModel):
@@ -32,11 +38,12 @@ def expand(question, history):
     return [question, *expansion.paraphrases]
 
 
-def dense_search(store, scope, queries):
+def dense_search(store, user_id, queries):
+    scope = session_filter(user_id)
     requests = [
         models.QueryRequest(query=vector, using=field, filter=scope,
                             score_threshold=settings.similarity_threshold,
-                            limit=settings.mmr_fetch_k, with_payload=False, with_vector=False)
+                            limit=settings.mmr_fetch_k, with_payload=["session_id", "user_id"], with_vector=False)
         for vector in embed(queries, query=True)
         for field in store.vector_config
     ]
@@ -44,11 +51,14 @@ def dense_search(store, scope, queries):
     scores = {}
     for result in store.qdrant_client.query_batch_points(store.collection_name, requests=requests):
         for hit in result.points:
+            if not matches(hit.payload, hit.id, user_id):
+                continue
             scores[hit.id] = max(scores.get(hit.id, 0.0), hit.score)
     return scores
 
 
 def sparse_search(rows, queries):
+    rows = [row for row in rows if matches(row.payload, row.id)]
     corpus = [tokens(row.payload["content"]) for row in rows]
     if not any(corpus):
         return {}
@@ -81,24 +91,36 @@ def rerank(candidates, limit):
 
 
 def search(question, user_id, session_id, limit=10, *, history=()):
+    try:
+        if session_id != current_session():
+            return [], []
+        return _search(question, user_id, limit, history)
+    except ModelUnavailable:
+        raise
+    except Exception as exc:
+        logger.warning("Scoped retrieval failed: %s", type(exc).__name__)
+        return [], []
+
+
+def _search(question, user_id, limit, history):
     store = VectorStore()
     client = store.qdrant_client
-    scope = session_filter(user_id, session_id)
+    scope = session_filter(user_id)
     # BM25 statistics and document IDs must come from this user and session only.
     rows = []
     offset = None
     while True:
         points, offset = client.scroll(collection_name=store.collection_name, scroll_filter=scope,
                                        limit=256, offset=offset, with_vectors=False,
-                                       with_payload=["content"])
-        rows.extend(points)
+                                       with_payload=["content", "session_id", "user_id"])
+        rows.extend(row for row in points if matches(row.payload, row.id, user_id))
         if offset is None:
             break
     if not rows:
         return [], []
 
     queries = expand(question, history)
-    dense = dense_search(store, scope, queries)
+    dense = dense_search(store, user_id, queries)
     sparse = sparse_search(rows, queries)
     weight = settings.bm25_weight
     scores = dense.keys() | sparse.keys()
@@ -109,6 +131,7 @@ def search(question, user_id, session_id, limit=10, *, history=()):
     scope.must.append(models.HasIdCondition(has_id=list(scores)))
     hits, _ = client.scroll(collection_name=store.collection_name, scroll_filter=scope,
                             limit=len(scores), with_payload=True, with_vectors=["text_embedding"])
+    hits = [hit for hit in hits if hit.id in scores and matches(hit.payload, hit.id, user_id)]
     score_images(hits, queries, dense)
     return rerank([{"payload": hit.payload,
                     "score": (1 - weight) * dense.get(hit.id, 0) + weight * sparse.get(hit.id, 0),

@@ -88,7 +88,7 @@ class BaseAgent(ABC):
             except json.JSONDecodeError:
                 pass
         
-        logger.warning(f"Failed to parse JSON from response: {response[:100]}...")
+        logger.warning("Failed to parse JSON from response")
         return None
 
     def log_execution(self, action: str, details: Dict[str, Any] = None):

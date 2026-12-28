@@ -41,7 +41,6 @@ class MultimodalEmbedder:
             list: 1D list of 512 floats
         """
         if isinstance(input_data, str):
-            logger.debug(f"[fastembed] Embedding text: {input_data[:50]}...")
             embedding = self.encode_text(input_data)
             # Ensure it's a numpy array before calling tolist
             embedding_array = np.array(embedding)

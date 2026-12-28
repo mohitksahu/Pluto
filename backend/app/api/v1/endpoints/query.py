@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 
 from app.core.logging_config import get_safe_logger
+from app.core.session import current_session
 from app.services.model_manager import ModelUnavailable
 from app.graph.evidence import Gate
 from app.graph.multi_agent_graph import run_multi_agent_query
@@ -21,7 +22,6 @@ chat_history = ChatHistoryManager()
 class QueryRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     query: str = Field(min_length=1, max_length=2048)
-    session_id: str = Field(min_length=1, max_length=256)
     user_id: str = Field(default="local", min_length=1, max_length=256)
     include_sources: bool = True
     max_results: int = Field(default=10, ge=1, le=10)
@@ -59,11 +59,12 @@ async def query(request: QueryRequest):
     
     Returns a grounded response with source citations
     """
-    key = history_key(request.user_id, request.session_id)
+    sid = current_session()
+    key = history_key(request.user_id, sid)
     try:
         workflow = await run_multi_agent_query(
             query=request.query,
-            session_id=request.session_id,
+            session_id=sid,
             user_id=request.user_id,
             top_k=request.max_results,
             chat_history=chat_history.get_history(key, limit=5),
@@ -71,7 +72,7 @@ async def query(request: QueryRequest):
         )
         result = QueryResponse(
             **workflow["response"],
-            session_id=request.session_id,
+            session_id=sid,
             agent_history=workflow["agent_history"],
             evidence_score=workflow["evidence_score"],
             documents_retrieved=workflow["documents_retrieved"],
@@ -86,7 +87,7 @@ async def query(request: QueryRequest):
     except ModelUnavailable:
         raise
     except Exception as exc:
-        logger.error(f"Query failed: {exc}")
+        logger.error(f"Query failed session_id={sid}")
         raise HTTPException(status_code=500, detail="Query processing failed") from exc
 
 

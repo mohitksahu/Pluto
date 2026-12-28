@@ -78,7 +78,6 @@ Output:"""
             if not query_concepts:
                 query_concepts = extract_concepts_from_text(query)
 
-            logger.info(f"[ANALYSIS] Topic: '{query_topic}', Concepts: {query_concepts}")
             state['query_topic'] = query_topic
             state['query_concepts'] = query_concepts
 

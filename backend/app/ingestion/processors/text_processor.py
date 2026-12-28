@@ -33,7 +33,7 @@ class TextProcessor(BaseProcessor):
         file_path = Path(file_path)
         metadata = metadata or {}
         
-        logger.info(f"Processing text file: {file_path}")
+        logger.info(f"Processing document_id={file_path.stem}")
         
         try:
             # Read text content
@@ -53,7 +53,7 @@ class TextProcessor(BaseProcessor):
             return chunks
             
         except Exception as e:
-            logger.error(f"[FAIL] Text processing failed: {e}")
+            logger.error(f"[FAIL] Text processing failed document_id={file_path.stem}")
             raise
     
     def _read_text_file(self, file_path: Path) -> str:

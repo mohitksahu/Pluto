@@ -9,6 +9,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from app.config import settings
+from app.core.session import current_session
 from app.core.logging_config import get_safe_logger
 
 logger = get_safe_logger(__name__)
@@ -16,6 +17,8 @@ logger = get_safe_logger(__name__)
 
 def history_key(user_id: str, session_id: str) -> str:
     """Keep arbitrary user/session pairs distinct even after filename sanitization."""
+    if session_id != current_session() or not user_id.strip():
+        raise ValueError("Invalid history scope")
     if user_id == "local" and re.fullmatch(r"session-[0-9]{1,20}-[a-z0-9]{1,32}", session_id):
         return session_id
     pair = json.dumps([user_id, session_id]).encode()
@@ -41,7 +44,6 @@ class ChatHistoryManager:
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self._initialized = True
         
-        logger.info(f"ChatHistoryManager initialized with storage: {self.storage_dir}")
     
     def _get_session_file(self, session_id: str) -> Path:
         """Get file path for session"""
@@ -62,6 +64,9 @@ class ChatHistoryManager:
         try:
             with open(file_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
+                if data.get('session_id') != session_id:
+                    logger.warning('Rejected mismatched history session_id=%s', current_session())
+                    return []
                 turns = data.get('turns', [])
                 return turns[-limit:] if limit else turns
         except Exception as e:
@@ -85,6 +90,9 @@ class ChatHistoryManager:
         else:
             data = {'session_id': session_id, 'turns': [], 'created': datetime.now().isoformat()}
         
+        if data.get('session_id') != session_id:
+            raise ValueError('History scope mismatch')
+
         # Add turn
         turn = {
             'turn_number': len(data['turns']) + 1,
