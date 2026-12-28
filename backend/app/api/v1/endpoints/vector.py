@@ -1,203 +1,57 @@
-"""
-Vector management endpoints
-"""
-import logging
-from typing import Dict, Any, List, Optional
-from pathlib import Path
+"""Vector management is limited to the current tab, including reset and diagnostics."""
+from collections import Counter
 
-from fastapi import APIRouter, HTTPException, Depends, Query, Header
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Header, HTTPException, Query
+from qdrant_client import models
 
-from app.storage.vector_store import VectorStore
-from app.config import settings
-
-logger = logging.getLogger(__name__)
+from app.core.session import current_session
+from app.storage.vector_store import VectorStore, session_filter
 
 router = APIRouter()
 
 
 @router.delete("/reset")
-async def reset_vector_store() -> Dict[str, Any]:
-    """
-    Reset the vector store by deleting all embeddings and data.
-
-    This is a destructive operation that cannot be undone.
-    Use with caution in development/testing environments.
-    """
-    try:
-        vector_store = VectorStore()
-        vector_store.reset()
-
-        logger.info("Vector store reset completed successfully")
-        return {
-            "status": "success",
-            "message": "Vector store has been reset. All embeddings and data have been deleted."
-        }
-
-    except Exception as e:
-        logger.error(f"Failed to reset vector store: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to reset vector store: {str(e)}"
-        )
+def reset_vector_store(user_id: str = Header("local", alias="X-User-ID")):
+    if VectorStore().delete_by_session(current_session(), user_id)["status"] != "success":
+        raise HTTPException(500, "Could not reset session")
+    return {"status": "success", "message": "Session embeddings cleared"}
 
 
 @router.get("/stats")
-async def get_vector_store_stats() -> Dict[str, Any]:
-    """
-    Get statistics about the vector store including counts by modality.
-    
-    Returns:
-        Statistics showing total documents and breakdown by modality (text, image, audio)
-    """
-    try:
-        vector_store = VectorStore()
-        
-        info = vector_store.get_collection_info()
-        if "error" in info:
-            raise RuntimeError(info["error"])
-
-        facets = vector_store.qdrant_client.facet(
-            collection_name=info["name"], key="modality", exact=True
-        )
-        modality_counts = {"text": 0, "image": 0, "audio": 0}
-        modality_counts.update({hit.value: hit.count for hit in facets.hits})
-        stats = {
-            "total_documents": info["points_count"],
-            "modalities": modality_counts,
-            "collection": info["name"],
-        }
-
-        logger.info(f"Vector store stats: {stats['total_documents']} total docs, {modality_counts}")
-        return stats
-
-    except Exception as e:
-        logger.error(f"Failed to get vector store stats: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to get vector store stats: {str(e)}"
-        )
+def stats(user_id: str = Header("local", alias="X-User-ID")):
+    store = VectorStore()
+    rows = store.records(user_id, fields=["modality"])
+    counts = Counter(text=0, image=0, audio=0)
+    counts.update(r.payload["modality"] for r in rows)
+    return {"total_documents": len(rows), "modalities": counts, "collection": store.collection_name}
 
 
 @router.post("/cleanup-orphans")
-async def cleanup_orphaned_documents() -> Dict[str, Any]:
-    """
-    Clean up orphaned documents whose source files no longer exist on disk.
-
-    This is useful when files were manually deleted but their vectors remain in the vector store.
-
-    Returns:
-        Number of orphaned documents deleted and list of cleaned files
-    """
-    try:
-        vector_store = VectorStore()
-
-        # For Qdrant, we need to implement this differently
-        # TODO: Implement orphaned document cleanup for Qdrant
-        logger.warning("Orphaned document cleanup not yet implemented for Qdrant")
-
-        return {
-            "status": "not_implemented",
-            "message": "Orphaned document cleanup is not yet implemented for Qdrant",
-            "deleted_count": 0,
-            "deleted_sources": []
-        }
-    
-    except Exception as e:
-        logger.error(f"Failed to cleanup orphaned documents: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to cleanup orphaned documents: {str(e)}"
-        )
+def cleanup_orphans():
+    return {"status": "not_implemented", "deleted_count": 0, "deleted_sources": []}
 
 
 @router.delete("/source/{source_file:path}")
-async def delete_documents_by_source(source_file: str) -> Dict[str, Any]:
-    """
-    Delete all documents from a specific source file.
-    
-    Args:
-        source_file: Path to the source file (can be relative or absolute)
-    
-    Returns:
-        Number of documents deleted
-    """
-    try:
-        vector_store = VectorStore()
-        deleted_count = vector_store.delete_by_source(source_file)
-        
-        logger.info(f"Deleted {deleted_count} documents from source: {source_file}")
-        return {
-            "status": "success",
-            "message": f"Deleted {deleted_count} documents from {source_file}",
-            "deleted_count": deleted_count,
-            "source_file": source_file
-        }
-    
-    except Exception as e:
-        logger.error(f"Failed to delete documents by source: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to delete documents: {str(e)}"
-        )
+def delete_source(source_file: str, user_id: str = Header("local", alias="X-User-ID")):
+    store = VectorStore()
+    scope = session_filter(user_id)
+    source = models.FieldCondition(key="source", match=models.MatchValue(value=source_file))
+    rows = store.records(user_id, conditions=[source], fields=[])
+    if not rows:
+        raise HTTPException(404, "Source not found")
+    scope.must.extend([source, models.HasIdCondition(has_id=[r.id for r in rows])])
+    store.qdrant_client.delete(store.collection_name, points_selector=models.FilterSelector(filter=scope),
+                               wait=True)
+    return {"status": "success", "deleted_count": len(rows)}
 
 
 @router.get("/debug/images")
-async def debug_image_vectors(
-    session_id: str,
-    user_id: str = Header("local", alias="X-User-ID"),
-    limit: int = Query(default=20, le=100)
-):
-    """
-    Debug endpoint to check how images are stored in vector database.
-    Shows which images have image_embedding vectors.
-    """
-    from app.storage.vector_store import VectorStore
-    
-    vector_store = VectorStore()
-    
-    try:
-        # Get collection info
-        collection_info = vector_store.qdrant_client.get_collection(
-            collection_name=vector_store.collection_name
-        )
-        
-        # Scroll through points to find images
-        from app.storage.vector_store import session_filter
-        from qdrant_client import models
-        scroll_filter = session_filter(user_id, session_id)
-        scroll_filter.must.append(models.FieldCondition(
-            key="modality", match=models.MatchValue(value="image")
-        ))
-
-        results, _ = vector_store.qdrant_client.scroll(
-            collection_name=vector_store.collection_name,
-            scroll_filter=scroll_filter,
-            limit=limit,
-            with_vectors=True,
-            with_payload=True
-        )
-        
-        images = []
-        for point in results:
-            vectors_present = []
-            if isinstance(point.vector, dict):
-                vectors_present = list(point.vector.keys())
-            
-            images.append({
-                "id": str(point.id),
-                "file_name": point.payload.get("file_name", "unknown"),
-                "content_preview": point.payload.get("content", "")[:200],
-                "vectors_present": vectors_present,
-                "has_image_embedding": "image_embedding" in vectors_present,
-                "has_text_embedding": "text_embedding" in vectors_present,
-            })
-        
-        return {
-            "total_images_found": len(images),
-            "collection_points_count": collection_info.points_count,
-            "images": images
-        }
-        
-    except Exception as e:
-        return {"error": str(e)}
+def debug_images(user_id: str = Header("local", alias="X-User-ID"), limit: int = Query(20, ge=1, le=100)):
+    images = VectorStore().records(user_id, fields=["file_name"], limit=limit, vectors=True,
+        conditions=[models.FieldCondition(key="modality", match=models.MatchValue(value="image"))])
+    return {"total_images_found": len(images), "images": [
+        {"id": str(row.id), "file_name": row.payload.get("file_name"),
+         "vectors_present": list(row.vector or {}), "has_image_embedding": "image_embedding" in row.vector,
+         "has_text_embedding": "text_embedding" in row.vector}
+        for row in images
+    ]}

@@ -6,9 +6,9 @@ import LeftPanel from './LeftPanel';
 import { sourceType } from '../../utils/sourceType';
 import CenterPanel from './CenterPanel';
 import RightPanel from './RightPanel';
-import { uploadSingleFile, uploadBatchFiles } from '../../services/ingestionService';
+import { listFiles, uploadSingleFile, uploadBatchFiles } from '../../services/ingestionService';
 import { submitQuery } from '../../services/queryService';
-import { getSessionId, createNewPlanet, switchToPlanet, deletePlanet, renamePlanet } from '../../services/sessionService';
+import { getAllPlanets, savePlanets } from '../../services/sessionService';
 
 export default function Dashboard() {
   const location = useLocation();
@@ -48,8 +48,8 @@ export default function Dashboard() {
 
   // Handle loading planet from navigation state
   useEffect(() => {
-    if (location.state?.loadPlanet) {
-      const planet = location.state.loadPlanet;
+    const planet = getAllPlanets().find(p => p.id === location.state?.planetId);
+    if (planet) {
       setPageName(planet.name);
       setMessages(planet.messages || []);
       setCurrentChatId(planet.id);
@@ -67,13 +67,37 @@ export default function Dashboard() {
     }
   }, [location.state]);
 
-  // Save planet history with sessionId
+  // Refreshes restore only the documents associated with this tab's header.
+  useEffect(() => {
+    let active = true;
+    setSourcesLoading(true);
+    listFiles().then(files => {
+      if (!active) return;
+      setSources(previous => {
+        const known = new Set(previous.map(source => source.id));
+        const restored = files.filter(file => !known.has(file.document_id)).map(file => ({
+          id: file.document_id,
+          name: file.name,
+          type: sourceType(file.name),
+          chunks: file.chunks,
+          timestamp: file.created_at ? new Date(file.created_at * 1000).toLocaleDateString() : ''
+        }));
+        return [...previous, ...restored];
+      });
+    }).catch(() => {
+      // Keep any uploads completed while the initial list was in flight.
+    }).finally(() => {
+      if (active) setSourcesLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  // Save history within this tab
   useEffect(() => {
     if (messages.length > 0) {
-      const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+      const planetHistory = getAllPlanets();
       const planetData = {
         id: currentChatId || Date.now(),
-        sessionId: getSessionId(), // ADD THIS LINE
         name: pageName,
         messages: messages,
         timestamp: new Date().toISOString(),
@@ -89,7 +113,7 @@ export default function Dashboard() {
 
       const trimmedHistory = planetHistory.slice(0, 20);
 
-      localStorage.setItem('planetHistory', JSON.stringify(trimmedHistory));
+      savePlanets(trimmedHistory);
     }
   }, [messages, sources, pageName, currentChatId]);
 
@@ -249,7 +273,7 @@ export default function Dashboard() {
       }, 300); // 300ms delay for smoother UX
 
     } catch (error) {
-      console.error('Query failed:', error);
+      console.error('Query failed:', error.response?.status);
 
       // Determine error message based on error type
       let errorContent = 'Sorry, I encountered an error processing your query.';
@@ -320,7 +344,7 @@ export default function Dashboard() {
         }
         completed[id] = { status: 'completed', progress: 100, error: null };
         uploaded.push({
-          id,
+          id: result.document_id || id,
           name: file.name,
           timestamp: 'Just uploaded',
           type: sourceType(file.name, file.type),
@@ -330,7 +354,7 @@ export default function Dashboard() {
       setUploadProgress(prev => ({ ...prev, ...completed }));
       setSources(prev => [...uploaded, ...prev]);
     } catch (error) {
-      console.error('Upload failed:', error);
+      console.error('Upload failed:', error.response?.status);
 
       // Update progress to error for all files
       fileIds.forEach(fileId => {
@@ -490,7 +514,7 @@ export default function Dashboard() {
     }
 
     // Check for duplicate names
-    const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const planetHistory = getAllPlanets();
     const existingPlanet = planetHistory.find(planet => planet.name === trimmedName);
     if (existingPlanet) {
       setRenameError('A planet with this name already exists. Please choose a different name.');
@@ -524,7 +548,7 @@ export default function Dashboard() {
 
     // Update planet history if name changed
     if (newName.trim() && newName !== oldName) {
-      const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+      const planetHistory = getAllPlanets();
       const planetData = {
         id: currentChatId,
         name: newName,
@@ -539,13 +563,13 @@ export default function Dashboard() {
         planetHistory[existingIndex] = planetData;
       }
 
-      localStorage.setItem('planetHistory', JSON.stringify(planetHistory));
+      savePlanets(planetHistory);
     }
   };
 
   const handleBack = () => {
     // Check if this planet exists in history
-    const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const planetHistory = getAllPlanets();
     const existingPlanet = planetHistory.find(planet => planet.id === currentChatId);
 
     // If planet exists in history, just go back
@@ -581,7 +605,7 @@ export default function Dashboard() {
 
   const handleNewPlanet = () => {
     // Check if this planet exists in history
-    const planetHistory = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const planetHistory = getAllPlanets();
     const existingPlanet = planetHistory.find(planet => planet.id === currentChatId);
 
     // If planet exists in history, just navigate to new planet

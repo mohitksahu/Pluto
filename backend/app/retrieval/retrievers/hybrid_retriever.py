@@ -55,7 +55,6 @@ class HybridRetriever:
         modalities = modalities or ['text', 'image', 'audio']  # Now includes audio
         min_score = min_score or settings.similarity_threshold
         
-        logger.info(f"[SEARCH] Query: '{query[:50]}...' | Modalities: {modalities}")
         
         try:
             # Generate query embedding using CLIP text encoder

@@ -55,7 +55,7 @@ class QdrantIndexer:
             logger.info(f"Indexed document {document_id} with {len(vectors)} vectors")
 
         except Exception as e:
-            logger.error(f"Failed to index document {document_id}: {e}")
+            logger.error(f"Failed to index document {document_id}")
             raise
 
     def batch_index_documents(self, documents: List[Dict[str, Any]]):
@@ -70,12 +70,6 @@ class QdrantIndexer:
                 audio_embedding = doc.get("audio_embedding")
                 # Support both 'metadata' and 'payload' keys from callers
                 metadata = doc.get("payload") or doc.get("metadata") or {}
-                
-                logger.info(f"[DEBUG] Doc keys: {list(doc.keys())}")
-                logger.info(f"[DEBUG] Payload from doc: {doc.get('payload')}")
-                logger.info(f"[DEBUG] Metadata keys: {list(metadata.keys())}")
-                logger.info(f"[DEBUG] document_topic: {metadata.get('document_topic')}")
-                logger.info(f"[DEBUG] document_concepts: {metadata.get('document_concepts')}")
 
                 # Prepare vectors dictionary
                 vectors = {
@@ -112,5 +106,5 @@ class QdrantIndexer:
                 logger.info(f"Batch indexed {len(points)} documents")
 
         except Exception as e:
-            logger.error(f"Failed to batch index documents: {e}")
+            logger.error("Failed to batch index documents")
             raise

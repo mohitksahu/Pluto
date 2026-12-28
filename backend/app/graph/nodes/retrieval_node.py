@@ -3,7 +3,8 @@ from app.retrieval.strategies.multimodal_strategy import multimodal_retrieve
 from app.retrieval.query.multi_query_generator import generate_multi_queries
 from app.reasoning.llm.llama_reasoner import LlamaReasoner
 from app.graph.state import GraphState
-from app.utils.logging_utils import safe_text
+from contextvars import copy_context
+from app.core.session import current_session
 import logging
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -20,7 +21,7 @@ class RetrievalNode:
     async def run(self, state: GraphState) -> GraphState:
         """Parallel multi-query retrieval"""
         query = state["query"]
-        session_id = state.get("session_id", "default")
+        session_id = current_session()
         top_k = state.get("top_k", 10)
         
         # Generate multiple queries using the function
@@ -32,7 +33,7 @@ class RetrievalNode:
         loop = asyncio.get_event_loop()
         tasks = [
             loop.run_in_executor(
-                self.executor,
+                self.executor, copy_context().run,
                 self.orchestrator.vector_store.query,
                 q,
                 session_id,
@@ -49,6 +50,8 @@ class RetrievalNode:
         seen_ids = set()
         
         for results in results_list:
+            if not results:
+                return {**state, "retrieved_documents": []}
             documents = results.get('documents', [])
             ids = results.get('ids', [])
             metadatas = results.get('metadatas', [])

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import "../styles/NewPlanet.css";
 import { useNavigate } from "react-router-dom";
-import { deletePlanet, renamePlanet } from '../services/sessionService';
+import { deletePlanet, renamePlanet, getAllPlanets } from '../services/sessionService';
 
 const NewPlanet = () => {
   const navigate = useNavigate();
@@ -15,8 +15,8 @@ const NewPlanet = () => {
   const menuRef = useRef(null);
 
   useEffect(() => {
-    // Load planet history from localStorage
-    const history = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    // Load this tab’s planet history
+    const history = getAllPlanets();
     setPlanetHistory(history);
 
     const observer = new IntersectionObserver(
@@ -57,7 +57,7 @@ const NewPlanet = () => {
 
   const handlePlanetClick = (planet) => {
     // Navigate to dashboard with planet data
-    navigate("/dashboard", { state: { loadPlanet: planet } });
+    navigate("/dashboard", { state: { planetId: planet.id } });
   };
 
   const handleMenuClick = (e, planetId) => {
@@ -69,7 +69,7 @@ const NewPlanet = () => {
     try {
       await deletePlanet(planetId);
       // Refresh planet list
-      const history = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+      const history = getAllPlanets();
       setPlanetHistory(history);
       setOpenMenuId(null);
     } catch (error) {
@@ -103,7 +103,7 @@ const NewPlanet = () => {
     renamePlanet(renamingPlanet.id, trimmedName);
     
     // Refresh UI
-    const history = JSON.parse(localStorage.getItem('planetHistory') || '[]');
+    const history = getAllPlanets();
     setPlanetHistory(history);
     setRenamingPlanet(null);
     setNewName("");

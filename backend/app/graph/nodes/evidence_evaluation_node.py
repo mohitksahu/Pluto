@@ -1,6 +1,5 @@
 from app.reasoning.evidence.evidence_evaluator import evaluate_evidence
 from app.graph.state import GraphState
-from app.utils.logging_utils import safe_text
 import logging
 
 logger = logging.getLogger(__name__)
@@ -22,10 +21,6 @@ class EvidenceEvaluationNode:
                 modality_breakdown[modality] = modality_breakdown.get(modality, 0) + 1
             
             logger.info(f"[EVIDENCE] Modality breakdown: {modality_breakdown}")
-            
-            for i, doc in enumerate(retrieved_docs[:3]):  # Log first 3
-                content_safe = safe_text(doc.get('content', ''), max_length=80)
-                logger.info(f"  Doc {i+1}: score={doc.get('score', 0):.3f}, modality={doc.get('modality')}, content={content_safe}...")
         else:
             logger.warning("[EVIDENCE] No documents retrieved!")
         

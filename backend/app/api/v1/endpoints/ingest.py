@@ -1,7 +1,6 @@
 """
 Ingestion API Endpoints - Fixed parameter handling
 """
-import os
 import shutil
 import uuid
 from pathlib import Path
@@ -10,6 +9,8 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Background
 from pydantic import BaseModel
 
 from app.config import settings
+from app.core.session import current_session
+from app.services.chat_history import history_key
 from app.core.logging_config import get_safe_logger
 from app.services.model_manager import ModelUnavailable
 from app.ingestion.orchestrator import IngestionOrchestrator
@@ -27,6 +28,7 @@ class IngestionResponse(BaseModel):
     status: str
     message: str
     file_name: str
+    document_id: str
     session_id: str
     chunks: int = 0
     indexed: int = 0
@@ -38,6 +40,7 @@ class IngestionStatusResponse(BaseModel):
     status: str
     message: str
     progress: float = 0.0
+    task_id: str | None = None
 
 
 # Track background task status
@@ -47,7 +50,6 @@ _ingestion_status = {}
 @router.post("/file", response_model=IngestionResponse)
 def ingest_file(
     file: UploadFile = File(...),
-    session_id: str = Form(..., min_length=1, max_length=256),
     user_id: str = Form("local", min_length=1, max_length=256),
     chunking_strategy: Optional[str] = Form("semantic"),
     chunk_size: Optional[int] = Form(None),
@@ -58,28 +60,27 @@ def ingest_file(
     
     Args:
         file: The file to upload
-        session_id: Session identifier for organizing documents
         chunking_strategy: Strategy for chunking ('semantic', 'fixed', 'sentence')
         chunk_size: Optional custom chunk size
         chunk_overlap: Optional custom overlap
     """
-    logger.info(f"Ingesting file: {file.filename}")
+    session_id = current_session()
     
     # Validate file
-    if not user_id.strip() or not session_id.strip():
+    if not user_id.strip():
         raise HTTPException(422, "User and session are required")
-    session_id = session_id.strip()
     is_valid, error_message = file_validator.validate_upload(file)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_message)
     
     # Save uploaded file
-    upload_dir = settings.upload_dir
+    upload_dir = settings.upload_dir / history_key(user_id.strip(), session_id)
     upload_dir.mkdir(parents=True, exist_ok=True)
     
     # Generate unique filename to avoid conflicts
     file_ext = Path(file.filename).suffix
-    unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
+    document_id = str(uuid.uuid4())
+    unique_filename = document_id + file_ext
     file_path = upload_dir / unique_filename
     
     try:
@@ -87,7 +88,7 @@ def ingest_file(
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         
-        logger.info(f"[OK] File saved to: {file_path}")
+        logger.info(f"Stored document_id={document_id}")
         
         # Build metadata
         metadata = {
@@ -112,6 +113,7 @@ def ingest_file(
             status=result.get("status", "success"),
             message=result.get("message", f"Processed {file.filename}"),
             file_name=file.filename,
+            document_id=document_id,
             session_id=session_id,
             chunks=result.get("chunks", 0),
             indexed=result.get("indexed", 0),
@@ -120,20 +122,19 @@ def ingest_file(
         )
         
     except Exception as e:
-        logger.error(f"Failed to ingest file {file.filename}: {e}")
+        logger.error(f"Ingestion failed document_id={document_id}")
         # Clean up on failure
         if file_path.exists():
             file_path.unlink()
         if isinstance(e, ModelUnavailable):
             raise
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Operation failed")
 
 
 @router.post("/file/async", response_model=IngestionStatusResponse)
 async def ingest_file_async(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    session_id: str = Form(..., min_length=1, max_length=256),
     user_id: str = Form("local", min_length=1, max_length=256),
     chunking_strategy: Optional[str] = Form("semantic"),
 ):
@@ -141,22 +142,22 @@ async def ingest_file_async(
     Ingest a file asynchronously (for large files)
     Returns immediately and processes in background
     """
-    logger.info(f"[ASYNC] Queuing file for ingestion: {file.filename}")
+    session_id = current_session()
     
     # Validate file
-    if not user_id.strip() or not session_id.strip():
+    if not user_id.strip():
         raise HTTPException(422, "User and session are required")
-    session_id = session_id.strip()
     is_valid, error_message = file_validator.validate_upload(file)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_message)
     
     # Save uploaded file
-    upload_dir = settings.upload_dir
+    upload_dir = settings.upload_dir / history_key(user_id.strip(), session_id)
     upload_dir.mkdir(parents=True, exist_ok=True)
     
     file_ext = Path(file.filename).suffix
-    unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
+    document_id = str(uuid.uuid4())
+    unique_filename = document_id + file_ext
     file_path = upload_dir / unique_filename
     
     # Generate task ID
@@ -168,7 +169,7 @@ async def ingest_file_async(
             shutil.copyfileobj(file.file, buffer)
         
         # Initialize status
-        _ingestion_status[task_id] = {
+        _ingestion_status[(session_id, task_id)] = {
             "status": "queued",
             "progress": 0.0,
             "message": "File queued for processing"
@@ -186,13 +187,14 @@ async def ingest_file_async(
         
         return IngestionStatusResponse(
             status="queued",
+            task_id=task_id,
             message=f"File {file.filename} queued. Task ID: {task_id}",
             progress=0.0
         )
         
     except Exception as e:
-        logger.error(f"Failed to queue file {file.filename}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Queue failed document_id={document_id}")
+        raise HTTPException(status_code=500, detail="Operation failed")
 
 
 def _process_file_background(
@@ -203,7 +205,7 @@ def _process_file_background(
 ):
     """Background task for file processing"""
     try:
-        _ingestion_status[task_id] = {
+        _ingestion_status[(session_id, task_id)] = {
             "status": "processing",
             "progress": 0.1,
             "message": "Starting processing..."
@@ -215,29 +217,31 @@ def _process_file_background(
             metadata=metadata
         )
         
-        _ingestion_status[task_id] = {
+        _ingestion_status[(session_id, task_id)] = {
             "status": "completed",
             "progress": 1.0,
             "message": f"Completed: {result.get('chunks', 0)} chunks indexed"
         }
         
     except Exception as e:
-        logger.error(f"Background ingestion failed: {e}")
-        _ingestion_status[task_id] = {
+        logger.error(f"Background ingestion failed task_id={task_id}")
+        _ingestion_status[(session_id, task_id)] = {
             "status": "failed",
             "progress": 0.0,
-            "message": str(e)
+            "message": "Ingestion failed"
         }
 
 
 @router.get("/status/{task_id}", response_model=IngestionStatusResponse)
 async def get_ingestion_status(task_id: str):
     """Get status of async ingestion task"""
-    if task_id not in _ingestion_status:
+    session_id = current_session()
+    if (session_id, task_id) not in _ingestion_status:
         raise HTTPException(status_code=404, detail="Task not found")
     
-    status = _ingestion_status[task_id]
+    status = _ingestion_status[(session_id, task_id)]
     return IngestionStatusResponse(
+        task_id=task_id,
         status=status["status"],
         message=status["message"],
         progress=status["progress"]
@@ -247,7 +251,6 @@ async def get_ingestion_status(task_id: str):
 @router.post("/batch")
 def ingest_batch(
     files: List[UploadFile] = File(...),
-    session_id: str = Form(..., min_length=1, max_length=256),
     user_id: str = Form("local", min_length=1, max_length=256),
 ):
     """Ingest multiple files"""
@@ -258,20 +261,20 @@ def ingest_batch(
             # Process each file
             response = ingest_file(
                 file=file,
-                session_id=session_id,
                 user_id=user_id, chunk_size=None, chunk_overlap=None,
                 chunking_strategy="semantic"
             )
             results.append({
                 "file": file.filename,
                 "status": "success",
+                "document_id": response.document_id,
                 "chunks": response.chunks
             })
         except Exception as e:
             results.append({
                 "file": file.filename,
                 "status": "failed",
-                "error": str(e)
+                "error": "Ingestion failed"
             })
     
     return {
@@ -285,6 +288,8 @@ def ingest_batch(
 @router.delete("/session/{session_id}")
 async def delete_session_documents(session_id: str, user_id: str = "local"):
     """Delete all documents for a session"""
+    if session_id != current_session():
+        raise HTTPException(404, "Session not found")
     try:
         from app.storage.vector_store import VectorStore
         store = VectorStore()
@@ -292,4 +297,4 @@ async def delete_session_documents(session_id: str, user_id: str = "local"):
         return result
     except Exception as e:
         logger.error(f"Failed to delete session {session_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Operation failed")

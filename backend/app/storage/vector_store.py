@@ -1,7 +1,7 @@
-"""
-Qdrant Vector Store - Fixed collection info method
-"""
+"""Session-scoped Qdrant storage and point retention."""
+import time
 import uuid
+from app.core.session import current_session, matches
 from typing import List, Dict, Any, Optional
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
@@ -13,13 +13,28 @@ from app.core.logging_config import get_safe_logger
 logger = get_safe_logger(__name__)
 
 
-def session_filter(user_id: str, session_id: str):
-    if not user_id.strip() or not session_id.strip():
-        raise ValueError("User and session are required")
+RETENTION_SECONDS = 86400
+
+
+def expired():
+    return qmodels.FieldCondition(key="created_at", range=qmodels.Range(
+        lt=int(time.time()) - RETENTION_SECONDS))
+
+
+def session_filter(user_id="local", session_id=None):
+    sid = current_session()
+    if not user_id.strip() or (session_id is not None and session_id != sid):
+        raise ValueError("Session mismatch")
     return qmodels.Filter(must=[
         qmodels.FieldCondition(key="user_id", match=qmodels.MatchValue(value=user_id)),
-        qmodels.FieldCondition(key="session_id", match=qmodels.MatchValue(value=session_id)),
-    ])
+        qmodels.FieldCondition(key="session_id", match=qmodels.MatchValue(value=sid)),
+    ], must_not=[expired()])
+
+
+def scoped_payload(payload):
+    if not matches(payload):
+        raise ValueError("Missing or mismatched session_id")
+    return {**payload, "session_id": current_session(), "created_at": int(time.time())}
 
 
 class VectorStore:
@@ -95,34 +110,62 @@ class VectorStore:
                 ),
             )
             
-            # Create indexes
-            self._create_indexes()
             logger.info(f"[OK] Collection created: {self.collection_name}")
             
         except Exception as e:
             logger.error(f"[FAIL] Failed to create collection: {e}")
             raise
     
-    def _create_indexes(self):
+    def ensure_indexes(self):
         """Create payload indexes for filtering"""
         index_fields = [
             ("session_id", qmodels.PayloadSchemaType.KEYWORD),
+            ("created_at", qmodels.PayloadSchemaType.INTEGER),
+            ("document_id", qmodels.PayloadSchemaType.KEYWORD),
             ("user_id", qmodels.PayloadSchemaType.KEYWORD),
             ("modality", qmodels.PayloadSchemaType.KEYWORD),
             ("document_topic", qmodels.PayloadSchemaType.KEYWORD),
             ("file_name", qmodels.PayloadSchemaType.KEYWORD),
         ]
         
+        schema = self.qdrant_client.get_collection(self.collection_name).payload_schema or {}
         for field_name, field_type in index_fields:
-            try:
-                self.qdrant_client.create_payload_index(
-                    collection_name=self.collection_name,
-                    field_name=field_name,
-                    field_schema=field_type,
-                )
-            except Exception:
-                pass  # Index may already exist
-    
+            if field_name in schema:
+                if schema[field_name].data_type != field_type:
+                    raise RuntimeError(f"Unexpected index type for {field_name}")
+                continue
+            self.qdrant_client.create_payload_index(
+                collection_name=self.collection_name, field_name=field_name,
+                field_schema=field_type, wait=True)
+
+    def purge_expired(self):
+        """Maintenance only. Never accept a selector from a request."""
+        stale = qmodels.Filter(should=[
+            qmodels.IsEmptyCondition(is_empty=qmodels.PayloadField(key="session_id")),
+            qmodels.FieldCondition(key="session_id", match=qmodels.MatchValue(value="")),
+            expired(),
+        ])
+        self.qdrant_client.delete(self.collection_name,
+                                  points_selector=qmodels.FilterSelector(filter=stale), wait=True)
+
+    def records(self, user_id, *, conditions=(), fields=None, limit=None, vectors=False):
+        """Session-checked scroll for file lists and ID lookups. Discard partial reads."""
+        try:
+            scope = session_filter(user_id)
+            scope.must.extend(conditions)
+            payload = ["session_id", "user_id", *fields] if fields is not None else True
+            offset, rows = None, []
+            while True:
+                page, offset = self.qdrant_client.scroll(
+                    collection_name=self.collection_name, scroll_filter=scope,
+                    with_payload=payload, with_vectors=vectors, limit=256, offset=offset)
+                rows.extend(row for row in page if matches(row.payload, row.id, user_id))
+                if offset is None or (limit and len(rows) >= limit):
+                    return rows[:limit]
+        except Exception:
+            logger.warning("Scoped scroll failed")
+            return []
+
     def add_documents(self, documents: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Add documents with embeddings to Qdrant"""
         if not documents:
@@ -132,6 +175,7 @@ class VectorStore:
             points = []
             
             for doc in documents:
+                payload = scoped_payload(doc.get('payload'))
                 point_id = doc.get('id') or str(uuid.uuid4())
                 
                 # Build vectors dict
@@ -149,7 +193,7 @@ class VectorStore:
                 point = qmodels.PointStruct(
                     id=point_id,
                     vector=vectors,
-                    payload=doc.get('payload', {})
+                    payload=payload
                 )
                 points.append(point)
             
@@ -176,11 +220,12 @@ class VectorStore:
             if "doesn't exist" in str(e):
                 logger.info("[INFO] Collection missing, recreating...")
                 self._create_collection()
+                self.ensure_indexes()
                 return self.add_documents(documents)
-            logger.error(f"[FAIL] Upsert failed: {e}")
+            logger.error("Upsert failed")
             raise
         except Exception as e:
-            logger.error(f"[FAIL] Add documents failed: {e}")
+            logger.error("Add documents failed")
             raise
     
     def query(
@@ -194,28 +239,13 @@ class VectorStore:
     ) -> Dict[str, Any]:
         """Query a single vector space in the vector store"""
         try:
-            # Build filter
-            must_conditions = []
-            
-            if session_id:
-                must_conditions.append(
-                    qmodels.FieldCondition(
-                        key="session_id",
-                        match=qmodels.MatchValue(value=session_id)
-                    )
-                )
-            
-            if filters:
-                for key, value in filters.items():
-                    must_conditions.append(
-                        qmodels.FieldCondition(
-                            key=key,
-                            match=qmodels.MatchValue(value=value)
-                        )
-                    )
-            
-            query_filter = qmodels.Filter(must=must_conditions) if must_conditions else None
-            
+            filters = filters or {}
+            user_id = filters.get("user_id", "local")
+            query_filter = session_filter(user_id, session_id)
+            for key, value in filters.items():
+                query_filter.must.append(qmodels.FieldCondition(
+                    key=key, match=qmodels.MatchValue(value=value)))
+
             # Use query_points for qdrant-client >= 1.7.0
             results = self.qdrant_client.query_points(
                 collection_name=self.collection_name,
@@ -234,6 +264,8 @@ class VectorStore:
             scores = []
             
             for result in results:
+                if not matches(result.payload, result.id, user_id):
+                    continue
                 ids.append(str(result.id))
                 payload = result.payload or {}
                 documents.append(payload.get('content', ''))
@@ -251,8 +283,8 @@ class VectorStore:
             }
             
         except Exception as e:
-            logger.error(f"[FAIL] Query failed: {e}")
-            return {"status": "error", "message": str(e)}
+            logger.warning("Scoped query failed")
+            return []
     
     def query_multimodal(
         self,
@@ -310,6 +342,8 @@ class VectorStore:
                     filters=filters
                 )
                 
+                if not results:
+                    return []
                 # Log what we got from each space
                 result_count = len(results.get('ids', []))
                 logger.info(f"[MULTIMODAL SEARCH] {vector_space}: {result_count} results (threshold={space_threshold})")
@@ -348,8 +382,8 @@ class VectorStore:
                     })
                     
             except Exception as e:
-                logger.warning(f"[WARN] Query failed for {vector_space}: {e}")
-                continue
+                logger.warning("Scoped multimodal query failed")
+                return []
         
         if not all_results:
             return {

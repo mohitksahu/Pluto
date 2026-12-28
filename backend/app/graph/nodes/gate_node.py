@@ -47,7 +47,6 @@ Respond with exactly YES or NO."""
             llm = self._get_llm()
             response = llm.generate(prompt=prompt, max_tokens=10, temperature=0.0)
             result = "YES" in response.strip().upper()
-            logger.info(f"[GATE] LLM semantic check: '{query_topic}' -> {response.strip()}")
             return result
         except Exception as e:
             logger.error(f"[GATE] Semantic check failed: {e}")
@@ -71,7 +70,6 @@ Respond with exactly YES or NO."""
             doc_topics = [normalize_topic(t) for t in catalog["topics"]]
             doc_concepts = [normalize_topic(c) for c in catalog["concepts"]]
 
-            logger.info(f"[GATE] Checking Query Topic: '{query_topic}' against Doc Topics: {doc_topics}")
 
             # RULE 1: Direct Concept Match (Highest Priority - MOST LENIENT)
             # If ANY query concept appears in KB concepts, allow the query
@@ -80,7 +78,6 @@ Respond with exactly YES or NO."""
                 # Check exact match or if concept is substring of any KB concept
                 for kb_concept in doc_concepts:
                     if concept in kb_concept or kb_concept in concept:
-                        logger.info(f"[GATE] Direct concept match: '{concept}' <-> '{kb_concept}'")
                         state["is_allowed"] = True
                         state["gate_reason"] = f"concept_match: {concept}"
                         logger.info("[GATE] Query allowed - routing to retrieval")
@@ -91,7 +88,6 @@ Respond with exactly YES or NO."""
             for concept in query_concepts:
                 for doc_t in doc_topics:
                     if concept in doc_t.lower():
-                        logger.info(f"[GATE] Concept found in topic: '{concept}' in '{doc_t}'")
                         state["is_allowed"] = True
                         state["gate_reason"] = f"concept_in_topic: {concept}"
                         logger.info("[GATE] Query allowed - routing to retrieval")
@@ -102,7 +98,6 @@ Respond with exactly YES or NO."""
             # We check if one is a substring of the other or overlaps
             for doc_t in doc_topics:
                 if query_topic in doc_t or doc_t in query_topic:
-                    logger.info(f"[GATE] Fuzzy topic match: {query_topic} <-> {doc_t}")
                     state["is_allowed"] = True
                     state["gate_reason"] = f"fuzzy_topic_match: {query_topic} <-> {doc_t}"
                     logger.info("[GATE] Query allowed - routing to retrieval")
@@ -119,7 +114,6 @@ Respond with exactly YES or NO."""
                 return state
 
             # RULE 4: Refusal
-            logger.warning(f"[GATE] Query refused: no_match: query topic '{query_topic}' and concepts {query_concepts} not found in knowledge base topics {doc_topics} or concepts {doc_concepts[:20]}...")
             state["is_allowed"] = False
             state["gate_reason"] = f"no_match: query topic '{query_topic}' and concepts {query_concepts} not found in knowledge base topics {doc_topics} or concepts {doc_concepts}"
             state["refusal_explanation"] = f"Your question about '{query_topic}' is not covered by the uploaded documents."

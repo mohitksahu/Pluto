@@ -1,5 +1,6 @@
 """Agentic FastAPI integration checks. Run in a disposable backend process only."""
 import io
+import logging
 import os
 from pathlib import Path
 import tempfile
@@ -14,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 from qdrant_client import QdrantClient
 
 from app.config import settings
+from app.core.session import session_scope
 from app.ingestion.processors.chunks import chunks
 from app.services import ollama_models
 from app.services.model_manager import manager
@@ -48,7 +50,7 @@ def test_ranking():
 def test_hybrid_search():
     from app.retrieval.retrievers import multimodal
 
-    row = SimpleNamespace(id=1, payload={"content": "beacon color"},
+    row = SimpleNamespace(id=1, payload={"user_id": "alice", "session_id": "demo", "content": "beacon color"},
                           vector={"text_embedding": [1.0, 0.0]})
     with patch.object(manager, "run", side_effect=fake_run), patch.object(multimodal, "VectorStore") as factory, patch.object(
         ollama_models, "_post", side_effect=fake_ollama
@@ -58,7 +60,7 @@ def test_hybrid_search():
         client = store.qdrant_client
         client.scroll.return_value = ([row], None)
         client.query_batch_points.return_value = [
-            SimpleNamespace(points=[SimpleNamespace(id=1, score=value)])
+            SimpleNamespace(points=[SimpleNamespace(id=1, score=value, payload=row.payload)])
             for value in (0.4, 0.8, 0.5)
         ] + [SimpleNamespace(points=[]) for _ in range(6)]
         hits, queries = multimodal.search("What color?", "alice", "demo")
@@ -80,7 +82,7 @@ def fixture_image():
     draw = ImageDraw.Draw(image)
     draw.rectangle((120, 10, 350, 110), fill="red")
     draw.text((30, 135), "PLUTO TEST 725", fill="black",
-              font=ImageFont.truetype("DejaVuSans.ttf", 42))
+              font=ImageFont.truetype("arial.ttf" if os.name == "nt" else "DejaVuSans.ttf", 42))
     data = io.BytesIO()
     image.save(data, format="PNG")
     return data.getvalue()
@@ -107,27 +109,28 @@ def fake_ollama(host, route, **body):
 
 
 def exercise(client, store, live):
-    pair = {"user_id": "alice", "session_id": "demo"}
+    pair = {"user_id": "alice"}
     headers = {"X-User-ID": "alice", "X-Session-ID": "demo"}
 
     def upload(name, data, session="demo"):
-        response = client.post("/api/v1/ingest/file", data={**pair, "session_id": session},
+        response = client.post("/api/v1/ingest/file", headers={"X-Session-Id": session}, data=pair,
                                files={"file": (name, data)})
         assert response.status_code == 200, response.text
         item = response.json()
         assert item["indexed"] and item["topic"], item
         print(name, item["indexed"], item["topic"])
 
-    assert client.post("/api/v1/ingest/file", data=pair,
+    assert client.post("/api/v1/ingest/file", headers=headers, data=pair,
                        files={"file": ("bad.exe", b"test")}).status_code == 400
     upload("beacon.txt", b"The official color of the island lighthouse is turquoise.")
     question = {**pair, "query": "What color is the island lighthouse?"}
     for override in ({"user_id": "charlie"}, {"session_id": "other"}):
-        result = client.post("/api/v1/query/", json={**question, **override})
+        result = client.post("/api/v1/query/", headers={"X-Session-Id": override.pop("session_id", "demo")},
+                             json={**question, **override})
         assert result.status_code == 200 and not result.json()["has_context"], result.text
         assert result.json()["agent_history"] == ["supervisor", "retrieval", "validation", "response"]
         assert result.json()["gate"] == "refusal"
-    response = client.post("/api/v1/query/", json=question)
+    response = client.post("/api/v1/query/", headers=headers, json=question)
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["agent_history"] == ["supervisor", "retrieval", "validation", "reasoning", "response"]
@@ -157,7 +160,7 @@ def exercise(client, store, live):
         assert any(p.payload["modality"] == "audio" for p in records)
     for point in records:
         payload = point.payload
-        assert {"user_id","session","source","topic","chunk","modality"} <= payload.keys()
+        assert {"user_id","session","session_id","created_at","document_id","source","topic","chunk","modality"} <= payload.keys()
         assert payload["modality"] + "_embedding" in point.vector
         for vector in point.vector.values():
             assert len(vector) == 512 and np.isclose(np.linalg.norm(vector), 1, atol=1e-5)
@@ -171,7 +174,7 @@ def exercise(client, store, live):
             print("Transcript:", payload["content"])
     print("Verified", len(records), "records, named vectors, OCR and visual descriptions")
     if live:
-        unrelated = client.post("/api/v1/query/", json={
+        unrelated = client.post("/api/v1/query/", headers=headers, json={
             **pair, "query": "What is the lighthouse keeper's telephone number?"
         })
         assert unrelated.status_code == 200 and not unrelated.json()["has_context"], unrelated.text
@@ -180,22 +183,22 @@ def exercise(client, store, live):
             ("diagram", "What color is the rectangle?", "red"),
             ("report", "When was the observatory built?", "1989"),
         ]:
-            response = client.post("/api/v1/query/", json={**pair,"session_id":session,"query":query})
+            response = client.post("/api/v1/query/", headers={"X-Session-Id": session}, json={**pair,"query":query})
             assert expected in response.json()["response"].lower(), response.text
             if session == "diagram" and settings.clip_enabled:
                 assert manager.slots["clip_text"].last_used
             print(session, response.json()["response"])
         if os.environ.get("AUDIO_QUESTION"):
-            reply = client.post("/api/v1/query/", json={
-                **pair, "session_id": "speech", "query": os.environ["AUDIO_QUESTION"]
+            reply = client.post("/api/v1/query/", headers={"X-Session-Id": "speech"}, json={
+                **pair, "query": os.environ["AUDIO_QUESTION"]
             })
             assert os.environ["AUDIO_EXPECTED"].casefold() in reply.json()["response"].casefold(), reply.text
             print("Audio answer", reply.json()["response"])
     if live:
         upload("first.txt", b"The registered color of the North Tower is blue.", "conflict")
         upload("second.txt", b"The registered color of the North Tower is yellow.", "conflict")
-        conflicting = client.post("/api/v1/query/", json={
-            **pair, "session_id": "conflict", "query": "What is the registered color of the North Tower?"
+        conflicting = client.post("/api/v1/query/", headers={"X-Session-Id": "conflict"}, json={
+            **pair, "query": "What is the registered color of the North Tower?"
         }).json()
         assert conflicting.get("has_conflicts") and conflicting["conflict_count"] == 1, conflicting
         assert len(conflicting["sources"]) == 2, conflicting
@@ -212,6 +215,7 @@ def run():
     settings.collection_name = collection
     with tempfile.TemporaryDirectory() as tmp:
         settings.data_dir = Path(tmp)
+        settings.models_dir = Path(tmp) / "models"
         settings.upload_dir = Path(tmp) / "uploads"
         settings.chat_history_dir = Path(tmp) / "history"
         settings.log_file_path = Path(tmp) / "logs/app.log"
@@ -221,7 +225,8 @@ def run():
             memory = QdrantClient(":memory:")
             patch("qdrant_client.QdrantClient", return_value=memory).start()
             patch.object(ollama_models, "_post", side_effect=fake_ollama).start()
-        test_hybrid_search()
+        with session_scope("demo"):
+            test_hybrid_search()
         test_ranking()
         from app.main import app
         from app.storage.vector_store import VectorStore
@@ -230,7 +235,9 @@ def run():
             with TestClient(app) as client:
                 exercise(client, store, live)
         finally:
-            store.qdrant_client.delete_collection(collection)
+            if live:
+                store.qdrant_client.delete_collection(collection)
+            logging.shutdown()
     print("PASS", "live" if live else "stubbed Ollama")
 
 

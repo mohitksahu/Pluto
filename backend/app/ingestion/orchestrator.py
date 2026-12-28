@@ -2,6 +2,8 @@
 Ingestion Orchestrator - Routes files to appropriate processors and stores embeddings
 """
 from pathlib import Path
+import time
+from app.core.session import current_session
 from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
@@ -84,7 +86,8 @@ class IngestionOrchestrator:
         file_path = Path(file_path)
         metadata = metadata or {}
         
-        logger.info(f"[START] Processing: {file_path.name}")
+        if session_id != current_session():
+            raise ValueError("Session mismatch")
         
         try:
             # Get appropriate processor
@@ -116,11 +119,6 @@ class IngestionOrchestrator:
             ]
             # Extract document knowledge (topic, concepts) using LLM
             document_topic, document_concepts = self._extract_document_knowledge(chunks)
-            
-            logger.info(f"[STATS] Document metadata:")
-            logger.info(f"  [TAG] Topic: '{document_topic}'")
-            if document_concepts:
-                logger.info(f"  [KEY] Concepts: {document_concepts[:5]}...")
             
             # Prepare chunks with EmbeddingGemma 2 embeddings
             prepared = self._prepare_chunks_with_embeddings(
@@ -161,7 +159,7 @@ class IngestionOrchestrator:
                 raise Exception(result.get('message', 'Storage error'))
                 
         except Exception as e:
-            logger.error(f"[FAIL] Ingestion failed for {file_path.name}: {e}")
+            logger.error(f"Ingestion failed document_id={file_path.stem}")
             raise
     
     def _get_processor(self, file_path: Path):
@@ -221,6 +219,7 @@ class IngestionOrchestrator:
             modality = chunk["modality"]
             payload = {
                 "user_id": user, "session": session_id, "session_id": session_id,
+                "created_at": int(time.time()), "document_id": Path(source_file).stem,
                 "source": source, "source_file": source_file, "file_name": Path(source_file).name,
                 "modality": modality, "topic": document_topic, "document_topic": document_topic,
                 "document_concepts": document_concepts, "chunk": index, "chunk_index": index,

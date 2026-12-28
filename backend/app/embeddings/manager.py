@@ -3,7 +3,7 @@ Embeddings Manager - Unified interface for CLIP embeddings with caching
 """
 import logging
 import io
-import hashlib
+from app.core.session import cache_key
 from typing import List, Union
 from pathlib import Path
 from PIL import Image
@@ -52,7 +52,7 @@ class EmbeddingsManager:
         try:
             # Check cache
             if use_cache:
-                text_hash = hashlib.md5(text.encode()).hexdigest()
+                text_hash = cache_key(settings.collection_name, text)
                 if text_hash in self._text_cache:
                     return self._text_cache[text_hash]
             

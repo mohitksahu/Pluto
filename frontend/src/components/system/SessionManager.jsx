@@ -3,7 +3,7 @@
  * Displays session info and provides clear/new session actions
  */
 import { useState, useEffect } from 'react';
-import { getSessionId, getSessionInfo, clearSession, createNewSession } from '../../services/sessionService';
+import { getSessionId, getSessionInfo, clearSession } from '../../services/sessionService';
 
 function SessionManager({ onSessionChange }) {
   const [sessionId, setSessionId] = useState('');
@@ -47,17 +47,7 @@ function SessionManager({ onSessionChange }) {
   };
 
   const handleNewSession = () => {
-    if (sessionInfo?.chat_history?.turn_count > 0 || sessionInfo?.document_count > 0) {
-      if (!confirm('Start a new session? Your current conversation and documents will remain in the old session.')) {
-        return;
-      }
-    }
-
-    const newId = createNewSession();
-    setSessionId(newId);
-    setSessionInfo(null);
-    if (onSessionChange) onSessionChange();
-    alert(`New session created: ${newId.substring(0, 20)}...`);
+    window.open('/dashboard', '_blank', 'noopener');
   };
 
   const formatSessionId = (id) => {

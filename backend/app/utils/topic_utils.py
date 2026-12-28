@@ -136,12 +136,10 @@ def topics_match(query_topic: str, document_topics: List[str], threshold: float 
         
         # Exact match
         if query_norm == doc_norm:
-            logger.info(f"[TOPIC MATCH] Exact: '{query_topic}' == '{doc_topic}'")
             return True
         
         # Substring match
         if query_norm in doc_norm or doc_norm in query_norm:
-            logger.info(f"[TOPIC MATCH] Substring: '{query_topic}' <-> '{doc_topic}'")
             return True
         
         # Word overlap similarity (Jaccard similarity)
@@ -151,10 +149,8 @@ def topics_match(query_topic: str, document_topics: List[str], threshold: float 
             similarity = len(intersection) / len(union)
             
             if similarity >= threshold:
-                logger.info(f"[TOPIC MATCH] Fuzzy ({similarity:.2f}): '{query_topic}' ~ '{doc_topic}'")
                 return True
     
-    logger.warning(f"[TOPIC MISMATCH] Query '{query_topic}' not in {document_topics}")
     return False
 
 

@@ -8,6 +8,7 @@ from collections import Counter
 import re
 
 from app.config import settings
+from app.core.session import matches
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ class BM25Retriever:
         """
         logger.info(f"Indexing {len(documents)} documents for BM25")
         
+        documents = [doc for doc in documents if matches(doc, doc.get("id"))]
         self.documents = documents
         self.doc_count = len(documents)
         self.doc_lengths = []
@@ -202,7 +204,7 @@ class BM25Retriever:
         Returns:
             List of document dicts with scores
         """
-        if not self.documents:
+        if not self.documents or not all(matches(d, d.get("id")) for d in self.documents):
             logger.warning("BM25 index is empty")
             return []
         
@@ -230,11 +232,13 @@ class BM25Retriever:
             doc['retrieval_method'] = 'bm25'
             results.append(doc)
         
-        logger.info(f"BM25 retrieved {len(results)} documents for query: {query[:50]}...")
+        logger.info(f"BM25 retrieved {len(results)} documents")
         return results
 
     def get_term_stats(self, term: str) -> Dict[str, Any]:
         """Get statistics for a specific term"""
+        if not all(matches(d, d.get("id")) for d in self.documents):
+            return {}
         return {
             "term": term,
             "document_frequency": self.doc_freq.get(term, 0),
@@ -244,6 +248,8 @@ class BM25Retriever:
 
     def get_index_stats(self) -> Dict[str, Any]:
         """Get overall index statistics"""
+        if not all(matches(d, d.get("id")) for d in self.documents):
+            return {}
         return {
             "document_count": self.doc_count,
             "unique_terms": len(self.inverted_index),

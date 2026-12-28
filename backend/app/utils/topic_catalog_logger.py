@@ -8,6 +8,8 @@ from typing import List, Optional
 from datetime import datetime
 
 from app.config import settings
+from app.core.session import current_session
+from app.services.chat_history import history_key
 
 logger = logging.getLogger(__name__)
 
@@ -18,14 +20,15 @@ def log_topic_catalog(topics: List[str], log_dir: Optional[Path] = None) -> bool
     
     Args:
         topics: List of available topics in the knowledge base
-        log_dir: Directory to save the catalog (defaults to data/logs/retrieval/)
+        log_dir: Directory to save the catalog (defaults to data/cache/retrieval/)
         
     Returns:
         True if successful, False otherwise
     """
     try:
         if log_dir is None:
-            log_dir = settings.logs_dir / "retrieval"
+            log_dir = settings.cache_dir / "retrieval"
+        log_dir = log_dir / history_key("local", current_session())
         
         # Ensure directory exists
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -43,7 +46,6 @@ def log_topic_catalog(topics: List[str], log_dir: Optional[Path] = None) -> bool
             json.dump(catalog, f, indent=2, ensure_ascii=False)
         
         logger.info(f"Topic catalog logged to {catalog_path}")
-        logger.info(f"Current knowledge base covers: {', '.join(topics)}")
         return True
         
     except Exception as e:
@@ -63,7 +65,8 @@ def load_topic_catalog(log_dir: Optional[Path] = None) -> List[str]:
     """
     try:
         if log_dir is None:
-            log_dir = settings.logs_dir / "retrieval"
+            log_dir = settings.cache_dir / "retrieval"
+        log_dir = log_dir / history_key("local", current_session())
         
         catalog_path = log_dir / "current_topic_catalog.json"
         

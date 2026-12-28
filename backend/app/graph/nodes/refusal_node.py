@@ -19,12 +19,10 @@ class RefusalNode:
         """Generate structured refusal response when evidence is insufficient"""
         try:
             query = state.get('query', '')
-            logger.info(f"Generating refusal for query: {query[:50]}...")
 
             # Check if gate node already provided a specific refusal explanation
             if state.get('refusal_explanation'):
                 refusal_text = state['refusal_explanation']
-                logger.info(f"Using gate-provided refusal explanation: {refusal_text[:100]}...")
             # Fallback: if state is missing refusal info but we know it's out of scope, re-query VectorStore
             elif (state.get("is_out_of_scope") or not state.get("is_allowed", True)) and not state.get('refusal_explanation'):
                 try:

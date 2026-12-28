@@ -10,7 +10,7 @@ export const getEvidence = async (queryId) => {
     const response = await api.get(`/evidence/${queryId}`);
     return response.data;
   } catch (error) {
-    console.error('Failed to fetch evidence:', error);
+    console.error('Failed to fetch evidence:', error.response?.status);
     throw error;
   }
 };
@@ -25,7 +25,7 @@ export const getEvidenceBySource = async (sourceId) => {
     const response = await api.get(`/evidence/source/${sourceId}`);
     return response.data;
   } catch (error) {
-    console.error('Failed to fetch evidence by source:', error);
+    console.error('Failed to fetch evidence by source:', error.response?.status);
     throw error;
   }
 };

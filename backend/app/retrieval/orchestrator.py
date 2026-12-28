@@ -2,6 +2,7 @@
 Retrieval orchestrator for multimodal search
 """
 import logging
+from app.core.session import matches as in_session
 from typing import List, Dict, Any, Optional
 from app.storage.vector_store import VectorStore
 
@@ -20,7 +21,6 @@ class RetrievalOrchestrator:
             if top_k is None:
                 top_k = 10  # Default
 
-            logger.info(f"Retrieving documents for query: {query[:50]}...")
 
             # Use VectorStore.query with skip_gate=True since gate_node already validated
             # This prevents redundant topic extraction for each query variation
@@ -162,7 +162,6 @@ class RetrievalOrchestrator:
     def _lexical_fallback(self, query: str, top_k: int = 10) -> List[Dict[str, Any]]:
         """Intelligent lexical fallback with token overlap matching"""
         try:
-            logger.info(f"Running intelligent lexical search for: {query}")
             
             # Get all documents from vector store
             all_docs = self.vector_store.get_documents()
@@ -179,6 +178,8 @@ class RetrievalOrchestrator:
             ids = all_docs.get("ids", [])
             
             for i, doc in enumerate(documents):
+                if i >= len(metadatas) or not in_session(metadatas[i]):
+                    continue
                 doc_lower = doc.lower()
                 match_score = 0.0
                 

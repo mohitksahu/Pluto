@@ -32,7 +32,8 @@ installer checks the local model stores before pulling. Both `storage-init` and
 `model-init` should exit with code 0.
 
 Open [Pluto](http://localhost:5173) and check [API health](http://localhost:5173/health)
-and [vector store statistics](http://localhost:5173/api/v1/vector/stats).
+and [model status](http://localhost:5173/api/v1/models/status).
+Vector statistics require the tab’s `X-Session-Id` header. See [tab isolation and point retention](readme.md#tab-isolation).
 In Docker Desktop open Containers and expand **pluto**. There should be five
 running services and two completed setup containers. Enable the view of stopped
 containers to see the installer. `docker compose ls` shows the project and

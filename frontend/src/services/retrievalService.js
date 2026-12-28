@@ -9,7 +9,7 @@ export const getVectorStoreStats = async () => {
     const response = await api.get('/vector/stats');
     return response.data;
   } catch (error) {
-    console.error('Failed to fetch vector store stats:', error);
+    console.error('Failed to fetch vector store stats:', error.response?.status);
     throw error;
   }
 };
@@ -23,7 +23,7 @@ export const resetVectorStore = async () => {
     const response = await api.delete('/vector/reset');
     return response.data;
   } catch (error) {
-    console.error('Failed to reset vector store:', error);
+    console.error('Failed to reset vector store:', error.response?.status);
     throw error;
   }
 };
@@ -38,7 +38,7 @@ export const retrieveDocuments = async (params) => {
     const response = await api.post('/retrieval/search', params);
     return response.data;
   } catch (error) {
-    console.error('Failed to retrieve documents:', error);
+    console.error('Failed to retrieve documents:', error.response?.status);
     throw error;
   }
 };

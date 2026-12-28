@@ -15,7 +15,7 @@ class PDFProcessor(BaseProcessor):
     def process(self, file_path, metadata=None):
         result = []
         path = Path(file_path)
-        folder = settings.data_dir / "extracted_images"
+        folder = settings.data_dir / "extracted_images" / path.parent.name
         folder.mkdir(parents=True, exist_ok=True)
         with fitz.open(path) as doc:
             for number, page in enumerate(doc, 1):
