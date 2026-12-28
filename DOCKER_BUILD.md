@@ -26,10 +26,10 @@ docker compose ps -a
 ```
 
 The first run builds both application images and downloads several GB of model
-weights. Compose waits for the model installer and backend health check even
-with `-d`. Follow progress in a second terminal with
-`docker compose logs -f model-init backend`. The installer checks the local
-model stores before pulling. Both `storage-init` and `model-init` should exit with code 0.
+weights. Compose waits for the model installer even with `-d`. Follow progress
+in a second terminal with `docker compose logs -f model-init backend`. The
+installer checks the local model stores before pulling. Both `storage-init` and
+`model-init` should exit with code 0.
 
 Open [Pluto](http://localhost:5173) and check [API health](http://localhost:5173/health)
 and [vector store statistics](http://localhost:5173/api/v1/vector/stats).
@@ -51,7 +51,7 @@ Run `docker compose down` to remove the containers and network. The single
 | ollama-text | Qwen 3.5 4B for text and vision | 4 | 5g | TEXT |
 | ollama-embed | EmbeddingGemma 2 BF16 bulk GPU worker | 4 | 3g | EMBED |
 | storage-init | Creates volume subdirectories on startup | default | default | fixed |
-| model-init | Installs missing models after both servers are healthy | 0.5 | 128m | fixed |
+| model-init | Waits for Ollama at startup and installs missing models | 0.5 | 128m | fixed |
 
 Only the frontend publishes a port, bound to host loopback. All other traffic
 uses service names on `pluto_default`. Faster-Whisper Small runs on CPU in int8 mode

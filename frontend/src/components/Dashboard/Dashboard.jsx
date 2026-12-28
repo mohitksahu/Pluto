@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import '../../styles/Dashboard.css';
 import Header from './Header';
 import LeftPanel from './LeftPanel';
+import { sourceType } from '../../utils/sourceType';
 import CenterPanel from './CenterPanel';
 import RightPanel from './RightPanel';
 import { uploadSingleFile, uploadBatchFiles } from '../../services/ingestionService';
@@ -210,7 +211,8 @@ export default function Dashboard() {
             ? source 
             : (source.file || source.file_name || source.filename || 'Unknown');
           const score = typeof source === 'object' ? (source.score || 0) : 0;
-          const modality = typeof source === 'object' ? (source.modality || 'text') : 'text';
+          const fileType = sourceType(filename);
+          const modality = source.modality || (fileType === 'pdf' ? 'text' : fileType);
           const page = typeof source === 'object' ? source.page : null;
           
           // Convert score (0-1) to percentage
@@ -224,7 +226,7 @@ export default function Dashboard() {
             confidence: confidencePercent,
             excerpt: source.quotes?.join(' … ') || '',
             modality: modality,
-            fileType: modality
+            fileType: modality === 'image' || modality === 'audio' ? modality : fileType
           };
         });
 
@@ -288,87 +290,45 @@ export default function Dashboard() {
     const fileArray = Array.from(files);
 
     // Add files to uploading state for progress tracking
-    const fileIds = fileArray.map(file => `${file.name}-${Date.now()}`);
+    const timestamp = Date.now();
+    const fileIds = fileArray.map((file, index) => `${file.name}-${timestamp + index}`);
     setUploadingFiles(prev => new Set([...prev, ...fileIds]));
 
-    // Initialize progress for each file
-    const initialProgress = {};
-    fileIds.forEach(id => {
-      initialProgress[id] = { status: 'uploading', progress: 0, error: null };
-    });
-    setUploadProgress(prev => ({ ...prev, ...initialProgress }));
-
     try {
-      if (fileArray.length === 1) {
-        // Single file upload
-        const file = fileArray[0];
-        const fileId = fileIds[0];
+      const options = {
+        chunking_strategy: 'character',
+        chunk_size: 1000,
+        chunk_overlap: 200
+      };
+      const progress = Object.fromEntries(fileIds.map(id => [
+        id, { status: 'processing', progress: 50, error: null }
+      ]));
+      setUploadProgress(prev => ({ ...prev, ...progress }));
 
-        // Update progress to processing
-        setUploadProgress(prev => ({
-          ...prev,
-          [fileId]: { status: 'processing', progress: 50, error: null }
-        }));
+      const results = fileArray.length === 1
+        ? [await uploadSingleFile(fileArray[0], options)]
+        : (await uploadBatchFiles(fileArray, options)).results;
 
-        const result = await uploadSingleFile(file, {
-          chunking_strategy: 'character',
-          chunk_size: 1000,
-          chunk_overlap: 200
-        });
-
-        // Update progress to completed
-        setUploadProgress(prev => ({
-          ...prev,
-          [fileId]: { status: 'completed', progress: 100, error: null }
-        }));
-
-        // Add to sources
-        const newSource = {
-          id: Date.now(),
+      const completed = {};
+      const uploaded = [];
+      fileArray.forEach((file, index) => {
+        const result = results[index];
+        const id = fileIds[index];
+        if (!result || result.status === 'failed') {
+          completed[id] = { status: 'error', progress: 0, error: result?.error || 'Upload failed' };
+          return;
+        }
+        completed[id] = { status: 'completed', progress: 100, error: null };
+        uploaded.push({
+          id,
           name: file.name,
           timestamp: 'Just uploaded',
-          type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'doc',
-          status: 'completed',
-          chunks: result.chunks || result.indexed || 0,  // Fixed: use 'chunks' not 'stored_chunks'
-          modality: result.modality || 'text'
-        };
-        setSources(prev => [newSource, ...prev]);
-
-      } else {
-        // Batch upload
-        const results = await uploadBatchFiles(fileArray, {
-          chunking_strategy: 'character',
-          chunk_size: 1000,
-          chunk_overlap: 200
+          type: sourceType(file.name, file.type),
+          chunks: result.chunks || result.indexed || 0
         });
-
-        // Update progress for all files
-        fileIds.forEach((fileId, index) => {
-          const result = results[index];
-          setUploadProgress(prev => ({
-            ...prev,
-            [fileId]: {
-              status: 'completed',
-              progress: 100,
-              error: null
-            }
-          }));
-
-          // Add to sources
-          const file = fileArray[index];
-          const newSource = {
-            id: Date.now() + index,
-            name: file.name,
-            timestamp: 'Just uploaded',
-            type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'doc',
-            status: 'completed',
-            chunks: result?.chunks || result?.indexed || 0,  // Fixed: use 'chunks' not 'stored_chunks'
-            modality: result?.modality || 'text'
-          };
-          setSources(prev => [newSource, ...prev]);
-        });
-      }
-
+      });
+      setUploadProgress(prev => ({ ...prev, ...completed }));
+      setSources(prev => [...uploaded, ...prev]);
     } catch (error) {
       console.error('Upload failed:', error);
 
