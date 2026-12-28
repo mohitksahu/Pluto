@@ -1,3 +1,5 @@
+import SourceIcon from './SourceIcon';
+
 export default function RightPanel({ evidenceData, isLoading, width = 300, onTogglePanel }) {
   const hasEvidence = evidenceData && evidenceData.cards && evidenceData.cards.length > 0;
 
@@ -167,9 +169,7 @@ export default function RightPanel({ evidenceData, isLoading, width = 300, onTog
             >
               {/* File Info */}
               <div className="flex items-start gap-3 mb-3">
-                <svg className="w-5 h-5 text-pluto-purple flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" />
-                </svg>
+                <SourceIcon type={card.fileType} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-white font-medium truncate leading-tight">
                     {card.filename}
